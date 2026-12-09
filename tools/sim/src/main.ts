@@ -1,4 +1,4 @@
-import { botFor, seededRng, toAction, type BotKind } from '@skull-king/bots';
+import { createBot, seededRng, toAction, type BotKind } from '@skull-king/bots';
 import {
   cardKind,
   checkInvariants,
@@ -161,6 +161,7 @@ export function playBotGame(
   const created = createGame(config, seats, seed);
   if (isError(created)) return { problem: `createGame: ${created.message}`, scores: [] };
   const rng = seededRng(seedToState(`bots:${seed}`));
+  const bots = levels.map((level) => createBot(level));
   let state: GameState = created;
   const step = (a: Action): string | null => {
     const r = reduce(state, a);
@@ -178,7 +179,7 @@ export function playBotGame(
     }
     let moved = false;
     for (let seat = 0; seat < levels.length && !moved; seat++) {
-      const move = botFor(levels[seat] as BotKind).move(viewFor(state, seat), rng);
+      const move = bots[seat]!.move(viewFor(state, seat), rng);
       if (!move) continue;
       problem = step(toAction(move, seat, 0));
       moved = true;
