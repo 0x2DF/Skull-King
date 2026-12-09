@@ -55,7 +55,7 @@ This is a from-scratch rebuild of the earlier [Angular/Node version](https://git
 | 🏴‍☠️ **Pirate abilities**  | Rosie, Bendt, Rascal, Juanita and Harry, each with a prompt, a deadline and a sensible default.      |
 | 🎯 **Two scoring modes** | Classic, and Rascal scoring with the Cannonball / Grapeshot choice.                                  |
 | 🔢 **Variable rounds**   | The six rulebook presets (Even Keeled, Whirlpool, Past Your Bedtime…) or the standard ten rounds.    |
-| 🤖 **Bots**              | Easy and Medium players, with optional trash talk. A bot also takes over a kicked seat.              |
+| 🤖 **Bots**              | Easy, Medium and Hard players, with optional trash talk. A bot also takes over a kicked seat.        |
 | 🔌 **Rock-solid tables** | Turn timers, auto-play, reconnects that keep your seat, host migration, pause when nobody is around. |
 | 🎞️ **Replays and stats** | Step through any finished game with every hand face up, and compare bids hit, tricks and bonuses.    |
 | ♿ **Easy to play**      | Fits a phone, plays from the keyboard, marks suits by shape as well as colour, sound with a mute.    |
@@ -206,7 +206,7 @@ flowchart LR
 | ---------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
 | [`packages/engine`](packages/engine)     | The rules: a pure, deterministic reducer with a seeded RNG, scoring, `legalPlays`, redacted `viewFor`. No dependencies. |
 | [`packages/protocol`](packages/protocol) | zod schemas for every client ⇄ server message.                                                                          |
-| [`packages/bots`](packages/bots)         | Easy, Medium and random players that only ever see their own view.                                                      |
+| [`packages/bots`](packages/bots)         | Easy, Medium, Hard and random players that only ever see their own view.                                                |
 | [`apps/server`](apps/server)             | Fastify + `ws`. One serialized actor per room, timers, sessions, Postgres, recovery.                                    |
 | [`apps/web`](apps/web)                   | The React client; uses the engine's `legalPlays` to dim illegal cards.                                                  |
 | [`tools/sim`](tools/sim)                 | Plays thousands of bot games and fails on any broken invariant.                                                         |

@@ -85,13 +85,16 @@ describe('faces', () => {
 });
 
 describe('timers', () => {
-  it('a bidding timeout bids 0 for whoever has not bid, then play begins', async () => {
+  it('a bidding timeout bids for whoever has not bid, then play begins', async () => {
     const h = mk();
     await startGame(h);
     await send(h, 'p1', msg('bid', { n: 1 }));
     expect(phase(h)).toBe('bidding');
     await until(() => phase(h) === 'playing', 2000, 'bids to time out');
-    expect(h.room.game?.bids).toEqual([0, 1, 0]);
+    // The Medium bot bids for the silent seats: any legal bid for this one-card round.
+    const bids = h.room.game!.bids;
+    expect(bids[1]).toBe(1);
+    expect([bids[0], bids[2]].every((b) => b === 0 || b === 1)).toBe(true);
   });
 
   it('a play timeout plays a card for the player on turn', async () => {

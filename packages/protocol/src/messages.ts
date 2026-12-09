@@ -55,7 +55,7 @@ export const roomConfigSchema = z.strictObject({
 export type RoomConfig = z.infer<typeof roomConfigSchema>;
 
 /** Bot difficulties, easiest first (the lobby lists them in this order). */
-export const BOT_LEVELS = ['easy', 'medium'] as const;
+export const BOT_LEVELS = ['easy', 'medium', 'hard'] as const;
 export const botLevelSchema = z.enum(BOT_LEVELS);
 export type BotLevel = z.infer<typeof botLevelSchema>;
 

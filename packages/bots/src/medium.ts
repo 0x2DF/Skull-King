@@ -45,27 +45,30 @@ export const MEDIUM_SAMPLES = { bid: 40, play: 32, value: 16 } as const;
 /** How often a simulated opponent plays a random legal card instead of a sensible one. */
 const OPPONENT_SLIP = 0.15;
 
-type As = 'pirate' | 'escape' | undefined;
-const asOptions = (card: CardId): As[] =>
+export type As = 'pirate' | 'escape' | undefined;
+/** The ways a card can be played: a Tigress either way, anything else as itself. */
+export const asOptions = (card: CardId): As[] =>
   cardKind(card).kind === 'tigress' ? ['pirate', 'escape'] : [undefined];
-const played = (seat: SeatIdx, card: CardId, as: As): PlayedCard =>
+export const played = (seat: SeatIdx, card: CardId, as: As): PlayedCard =>
   as ? { seat, card, as } : { seat, card };
 
 /**
- * A simulated opponent's card: try to take the trick cheaply if it wants tricks, otherwise
- * shed its most dangerous card that still loses. Now and then it just plays anything.
+ * A quick, sensible card for a simulated player: take the trick cheaply if it wants tricks,
+ * otherwise shed its most dangerous card that still loses. Now and then (`slip`) it just plays
+ * anything. Null when the hand is empty.
  */
-function opponentPlay(
+export function greedyPlay(
   seat: SeatIdx,
   hand: readonly CardId[],
   plays: readonly PlayedCard[],
   wants: boolean,
   n: number,
   rng: Rng,
+  slip: number = OPPONENT_SLIP,
 ): PlayedCard | null {
   const legal = legalPlaysFor(hand, plays);
   if (legal.length === 0) return null; // a sampled hand can run dry when few cards are unseen
-  if (rng() < OPPONENT_SLIP) {
+  if (rng() < slip) {
     const card = pick(legal, rng);
     return played(seat, card, pick(asOptions(card), rng));
   }
@@ -117,7 +120,7 @@ function chanceNow(view: GameView, k: Knowledge, card: CardId, as: As, rng: Rng)
     const hands = sampleHands(k, after, view.handCounts, rng);
     const trick = [...plays, mine];
     for (const seat of after) {
-      const p = opponentPlay(seat, hands.get(seat) ?? [], trick, wantsOf(view, seat, rng), n, rng);
+      const p = greedyPlay(seat, hands.get(seat) ?? [], trick, wantsOf(view, seat, rng), n, rng);
       if (p) trick.push(p);
     }
     if (resolveTrick(trick, n) === plays.length) wins++;
@@ -141,7 +144,7 @@ function chanceLater(view: GameView, k: Knowledge, card: CardId, samples: number
     let mine = -1;
     others.forEach((seat, j) => {
       if (j === at) mine = trick.push(played(k.me, card, as)) - 1;
-      const p = opponentPlay(seat, hands.get(seat) ?? [], trick, wantsOf(view, seat, rng), n, rng);
+      const p = greedyPlay(seat, hands.get(seat) ?? [], trick, wantsOf(view, seat, rng), n, rng);
       if (p) trick.push(p);
     });
     if (mine < 0) mine = trick.push(played(k.me, card, as)) - 1;

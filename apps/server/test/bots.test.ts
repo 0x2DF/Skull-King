@@ -14,7 +14,7 @@ const mk = (opts: Parameters<typeof makeRoom>[0] = {}) => {
 };
 
 /** Humans join, the host adds `bots`, and the room is left in the lobby. */
-async function lobby(h: Harness, bots: ('easy' | 'medium')[] = []) {
+async function lobby(h: Harness, bots: ('easy' | 'medium' | 'hard')[] = []) {
   for (const id of h.ids) {
     const c = new FakeConn();
     h.conns[id] = c;
@@ -145,7 +145,7 @@ describe('bots at the table', () => {
 
   it('keep their level after a restart, and seats saved before difficulties map onto them', async () => {
     const h = mk({ n: 1, config: fast({ handSizes: [1] }) });
-    await lobby(h, ['medium', 'easy', 'easy']);
+    await lobby(h, ['hard', 'easy', 'easy']);
     await send(h, 'p0', msg('start'));
     const state = h.room.game!;
     // The third bot was saved by an older server, back when the levels were random/heuristic.
@@ -161,7 +161,7 @@ describe('bots at the table', () => {
     });
     again.conns.p0 = new FakeConn();
     await again.room.enqueue(() => again.room.join('p0', 'P0', again.conns.p0!));
-    expect(members(again)!.map((m) => m.bot ?? null)).toEqual([null, 'medium', 'easy', 'medium']);
+    expect(members(again)!.map((m) => m.bot ?? null)).toEqual([null, 'hard', 'easy', 'medium']);
   });
 });
 

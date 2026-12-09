@@ -1,8 +1,8 @@
 import type { AbilityPayload, Action, CardId, GameView, Load } from '@skull-king/engine';
 
 /** The difficulties a host can pick in the lobby, easiest first. */
-export type BotLevel = 'easy' | 'medium';
-export const BOT_LEVELS: readonly BotLevel[] = ['easy', 'medium'];
+export type BotLevel = 'easy' | 'medium' | 'hard';
+export const BOT_LEVELS: readonly BotLevel[] = ['easy', 'medium', 'hard'];
 
 /** Every bot there is: the lobby levels plus the random bot that stress-tests the engine. */
 export type BotKind = BotLevel | 'random';

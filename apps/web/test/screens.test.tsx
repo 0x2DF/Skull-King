@@ -393,6 +393,8 @@ describe('Lobby: bots', () => {
     fireEvent.change(screen.getByLabelText('Bot level'), { target: { value: 'easy' } });
     fireEvent.click(screen.getByText('Add bot'));
     expect(sent[1]).toEqual(['addBot', { level: 'easy' }]);
+    const levels = [...(screen.getByLabelText('Bot level') as HTMLSelectElement).options];
+    expect(levels.map((o) => o.textContent)).toEqual(['Easy', 'Medium', 'Hard']);
     expect(screen.getByText(/Salty Pete \(bot, Easy\)/)).toBeTruthy();
     fireEvent.click(screen.getByText('Remove'));
     expect(sent[2]).toEqual(['kick', { playerId: 'bot:easy:1' }]);
