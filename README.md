@@ -23,9 +23,7 @@
   <a href="#-set-sail">Play locally</a> ·
   <a href="#-the-deck">The deck</a> ·
   <a href="#-how-a-round-goes">Rules</a> ·
-  <a href="#-below-decks">Architecture</a> ·
-  <a href="#-the-voyage">Roadmap</a> ·
-  <a href="#-join-the-crew">Contribute</a>
+  <a href="#-below-decks">Architecture</a>
 </p>
 
 <br>
@@ -237,39 +235,6 @@ Property tests (fast-check) play random games with every card enabled and assert
 `pnpm --filter @skull-king/assets build` regenerates `apps/web/public/cards` (small WebP) from the reference project's scans.
 
 <p align="right"><a href="#readme-top">back to top ↑</a></p>
-
-<p align="center"><img src="docs/banners/roadmap.svg" alt="The voyage" width="100%"></p>
-
-## 🗺️ The voyage
-
-|     | Milestone               | What it delivered                                                                                                    |
-| --- | ----------------------- | -------------------------------------------------------------------------------------------------------------------- |
-| ✅  | **M0** Foundations      | Monorepo, strict TypeScript, ESLint, Prettier, Vitest, CI, Postgres compose file                                     |
-| ✅  | **M1** Base-game engine | Deck, seeded shuffle, bidding, follow-suit, winners, scoring, `legalPlays`, `viewFor`, simulator                     |
-| ✅  | **M2** Server MVP       | Room actor, protocol, sessions, create / join / start, snapshots and events                                          |
-| ✅  | **M3** Playable client  | Lobby, table, bidding, play, scores, animations                                                                      |
-| ✅  | **M4** Resilience       | Timers and auto-play, reconnects, away and pause handling, host migration, Postgres log, recovery, rate limits, mute |
-| ✅  | **M5** Full card set    | Tigress, Loot, Kraken, White Whale, all five pirate abilities, Rascal scoring, presets, lobby toggles                |
-| ✅  | **M6** Bots             | Random and heuristic bots, add bots in the lobby, bot takes a kicked seat                                            |
-| 🚧  | **M7** Polish           | Stats and replays from the action log, mobile layout, accessibility, sound, art                                      |
-| 🚧  | **M8** Deploy           | Hosting, monitoring, backups                                                                                         |
-
-The detailed design, rules checklist and the reasoning behind each decision are in [PLAN.md](PLAN.md). See the [open issues](https://github.com/0x2DF/Skull-King/issues) for what is proposed next.
-
-Not planned for v1: accounts with passwords, matchmaking and ranking, native apps, multi-instance hosting, and the two-player Graybeard variant.
-
-<p align="right"><a href="#readme-top">back to top ↑</a></p>
-
-<p align="center"><img src="docs/banners/crew.svg" alt="Join the crew" width="100%"></p>
-
-## 🤝 Join the crew
-
-Contributions are very welcome. If you have an idea, open an issue; if you have a fix, send a pull request.
-
-1. Fork the project and create a branch (`git checkout -b feature/amazing-feature`)
-2. Make your change, with tests: rule changes need a test that cites the rulebook
-3. Run `pnpm format:check && pnpm lint && pnpm typecheck && pnpm test`
-4. Open a pull request against `redux`
 
 ## 📄 License and credits
 
