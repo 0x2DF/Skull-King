@@ -1,0 +1,14 @@
+# Dev database. The server (M2+) reads DATABASE_URL.
+services:
+  postgres:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: skullking
+      POSTGRES_PASSWORD: skullking
+      POSTGRES_DB: skullking
+    ports:
+      - '5432:5432'
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+volumes:
+  pgdata:
