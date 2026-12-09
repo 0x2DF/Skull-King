@@ -1,5 +1,5 @@
 import type { CardId, GameEvent, GameView, SeatIdx } from '@skull-king/engine';
-import { PROTOCOL_VERSION, type RoomConfig } from './messages.ts';
+import { PROTOCOL_VERSION, type BotLevel, type RoomConfig } from './messages.ts';
 
 export type ErrorCode =
   // Rule errors from the engine
@@ -39,6 +39,8 @@ export interface Member {
   away: boolean;
   /** Seat index once the game has started. */
   seat: SeatIdx | null;
+  /** Set for a computer player, which is always connected and never away. */
+  bot?: BotLevel;
 }
 
 export type RoomStatus = 'lobby' | 'playing' | 'finished';
@@ -65,7 +67,14 @@ export type WireGameEvent =
 export type RoomEvent =
   | { e: 'memberJoined'; member: Member }
   | { e: 'memberLeft'; id: string }
-  | { e: 'memberUpdated'; id: string; ready?: boolean; connected?: boolean; away?: boolean }
+  | {
+      e: 'memberUpdated';
+      id: string;
+      ready?: boolean;
+      connected?: boolean;
+      away?: boolean;
+      bot?: BotLevel;
+    }
   | { e: 'pausedChanged'; paused: boolean }
   /** Sent only to the muter. */
   | { e: 'muteChanged'; playerId: string; muted: boolean }

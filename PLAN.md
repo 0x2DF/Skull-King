@@ -301,6 +301,8 @@ bot move ───┘
 
 **M5 rulings** (where the rulebook is silent): Bendt draws two random undealt cards, and the ability is skipped when fewer than two are undealt (likewise Juanita when none are). A Loot alliance needs both players to hit their bid exactly, in Rascal scoring too, and its +20 then scales like any bonus. A Rascal-pirate wager is won or lost on an exact bid under either scoring mode. Cannonball/Grapeshot choices stay hidden from everyone, their owner included, until all have chosen. Hand-size presets are `HAND_SIZE_PRESETS` in the engine (Whirlpool is read as two rounds each of 9, 7, 5, 3, 1).
 
+**M6 notes:** a bot is a room member with no socket; its seat id is `bot:<level>:<hex>`, which is how a restarted server recognises bot seats. Bots count toward the 3-player minimum, never make a game "present" (a table of bots and no human still pauses), and move after a short pause (`botMoveMs`). Kicking a human mid-game hands the seat to a heuristic bot, and any missed deadline is now played by the heuristic bot instead of "first legal card". `pnpm sim --bots` plays heuristic against random bots and reports mean scores.
+
 ---
 
 ## 10. What we reuse from the reference projects

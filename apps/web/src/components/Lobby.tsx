@@ -1,5 +1,6 @@
+import { useState } from 'react';
 import { HAND_SIZE_PRESETS, type HandSizePreset } from '@skull-king/engine';
-import type { RoomConfig } from '@skull-king/protocol';
+import type { BotLevel, RoomConfig } from '@skull-king/protocol';
 import { useStore } from '../state/store.ts';
 import { Chat } from './SidePanel.tsx';
 
@@ -80,6 +81,7 @@ export function Lobby() {
   const view = useStore((s) => s.view);
   const send = useStore((s) => s.send);
   const leave = useStore((s) => s.leave);
+  const [botLevel, setBotLevel] = useState<BotLevel>('heuristic');
   if (!view) return null;
   const host = view.hostId === view.you.id;
   const set = (patch: Partial<RoomConfig>) =>
@@ -108,6 +110,7 @@ export function Lobby() {
                 <span>
                   {m.id === view.hostId && <span title="Host">👑 </span>}
                   {m.name}
+                  {m.bot && ` (bot, ${m.bot})`}
                   {m.id === view.you.id && ' (you)'}
                   {!m.connected && ' — disconnected'}
                 </span>
@@ -118,13 +121,31 @@ export function Lobby() {
                       className="btn small ghost"
                       onClick={() => send('kick', { playerId: m.id })}
                     >
-                      Kick
+                      {m.bot ? 'Remove' : 'Kick'}
                     </button>
                   )}
                 </span>
               </li>
             ))}
           </ul>
+          {host && (
+            <div className="row">
+              <label>
+                Bot level
+                <select value={botLevel} onChange={(e) => setBotLevel(e.target.value as BotLevel)}>
+                  <option value="heuristic">Heuristic</option>
+                  <option value="random">Random</option>
+                </select>
+              </label>
+              <button
+                className="btn"
+                disabled={view.members.length >= 8}
+                onClick={() => send('addBot', { level: botLevel })}
+              >
+                Add bot
+              </button>
+            </div>
+          )}
           <div className="row">
             <button
               className="btn"

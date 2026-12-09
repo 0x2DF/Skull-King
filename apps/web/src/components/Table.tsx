@@ -47,6 +47,11 @@ function SeatBadge({ g, seat, rel }: { g: GameView; seat: number; rel: number })
           </span>
         )}
         {g.seats[seat]?.name}
+        {member?.bot && (
+          <span className="chip" title={`Bot (${member.bot})`}>
+            bot
+          </span>
+        )}
         {member && !member.connected && (
           <span className="away" title="Disconnected">
             {' '}

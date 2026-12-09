@@ -36,6 +36,9 @@ export const roomConfigSchema = z.strictObject({
 });
 export type RoomConfig = z.infer<typeof roomConfigSchema>;
 
+export const botLevelSchema = z.enum(['random', 'heuristic']);
+export type BotLevel = z.infer<typeof botLevelSchema>;
+
 export const abilityPayloadSchema = z.discriminatedUnion('ability', [
   z.strictObject({ ability: z.literal('rosie'), leader: seat }),
   z.strictObject({ ability: z.literal('bendt'), discard: z.tuple([cardId, cardId]) }),
@@ -62,6 +65,7 @@ export const clientMessageSchema = z.discriminatedUnion('type', [
   env('leaveRoom', empty),
   env('setConfig', z.strictObject({ config: roomConfigSchema })),
   env('ready', z.strictObject({ ready: z.boolean() })),
+  env('addBot', z.strictObject({ level: botLevelSchema })),
   env('start', empty),
   env('bid', z.strictObject({ n: z.number().int().min(0).max(20) })),
   env('cannon', z.strictObject({ load: z.enum(['cannonball', 'grapeshot']) })),

@@ -303,3 +303,47 @@ describe('ability and cannon prompts', () => {
     expect(sent[1]).toEqual(['ability', { payload: { ability: 'juanita' } }]);
   });
 });
+
+describe('Lobby: bots', () => {
+  const withBot = () =>
+    room({
+      members: [
+        ...room().members,
+        {
+          id: 'bot:random:1',
+          name: 'Salty Pete',
+          ready: true,
+          connected: true,
+          away: false,
+          seat: null,
+          bot: 'random' as const,
+        },
+      ],
+    });
+  it('lets the host add bots at the chosen level and remove them', () => {
+    useStore.setState({ view: withBot() });
+    render(<Lobby />);
+    fireEvent.click(screen.getByText('Add bot'));
+    expect(sent[0]).toEqual(['addBot', { level: 'heuristic' }]);
+    fireEvent.change(screen.getByLabelText('Bot level'), { target: { value: 'random' } });
+    fireEvent.click(screen.getByText('Add bot'));
+    expect(sent[1]).toEqual(['addBot', { level: 'random' }]);
+    expect(screen.getByText(/Salty Pete \(bot, random\)/)).toBeTruthy();
+    fireEvent.click(screen.getByText('Remove'));
+    expect(sent[2]).toEqual(['kick', { playerId: 'bot:random:1' }]);
+  });
+  it('does not offer bots to guests, and stops at 8 players', () => {
+    useStore.setState({ view: withBot() });
+    useStore.setState({ view: { ...withBot(), you: { id: 'b', seat: 1, muted: [] } } });
+    render(<Lobby />);
+    expect(screen.queryByText('Add bot')).toBeNull();
+    cleanup();
+    const full = withBot();
+    full.members = Array.from({ length: 8 }, (_, i) => ({ ...full.members[i % 4]!, id: `m${i}` }));
+    full.hostId = 'm0';
+    full.you = { id: 'm0', seat: 0, muted: [] };
+    useStore.setState({ view: full });
+    render(<Lobby />);
+    expect((screen.getByText('Add bot') as HTMLButtonElement).disabled).toBe(true);
+  });
+});

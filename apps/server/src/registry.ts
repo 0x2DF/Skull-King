@@ -106,7 +106,7 @@ export class RoomRegistry {
       room.restoreGame({ gameId: g.id, state, actionSeq: seq, members: g.seats, hostId: g.hostId }),
     );
     // Seats belong to sessions: reconnecting with the same cookie finds the room again.
-    for (const s of g.seats) this.bySession.set(s.id, g.roomCode);
+    for (const s of g.seats) if (!s.id.startsWith('bot:')) this.bySession.set(s.id, g.roomCode);
     this.opts.metrics.inc('gamesRecovered');
     return room;
   }

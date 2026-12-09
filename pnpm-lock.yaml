@@ -38,6 +38,9 @@ importers:
 
   apps/server:
     dependencies:
+      '@skull-king/bots':
+        specifier: workspace:*
+        version: link:../../packages/bots
       '@skull-king/engine':
         specifier: workspace:*
         version: link:../../packages/engine
@@ -107,6 +110,12 @@ importers:
         specifier: ^8.4.2
         version: 8.4.2(@types/node@26.6.11)
 
+  packages/bots:
+    dependencies:
+      '@skull-king/engine':
+        specifier: workspace:*
+        version: link:../engine
+
   packages/engine: {}
 
   packages/protocol:
@@ -126,6 +135,9 @@ importers:
 
   tools/sim:
     dependencies:
+      '@skull-king/bots':
+        specifier: workspace:*
+        version: link:../../packages/bots
       '@skull-king/engine':
         specifier: workspace:*
         version: link:../../packages/engine
