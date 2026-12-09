@@ -1,7 +1,7 @@
 import type { CardId, GameView, Load, PlayedCard, SeatIdx, Trick } from '@skull-king/engine';
 import { knowledge, Memory, sampleHands, type Knowledge } from './knowledge.ts';
 import { asOptions, played, winChance, type As } from './medium.ts';
-import { myScore, playOut, type Deal } from './rollout.ts';
+import { myScore, playOut, type Deal, type Rollout } from './rollout.ts';
 import { asked, handSizeOf, seededRng, type Bot, type BotMove, type Rng } from './types.ts';
 
 /**
@@ -13,7 +13,21 @@ export interface HardBudget {
   minDeals: number;
   maxMs: number;
 }
-export const HARD_BUDGET: HardBudget = { deals: 128, minDeals: 8, maxMs: 200 };
+export const HARD_BUDGET: HardBudget = {
+  deals: 128,
+  minDeals: 8,
+  maxMs: 200,
+};
+
+/** How the Hard bot plays: its budget, and which refinements are on. */
+export interface HardOptions extends HardBudget {
+  /** In the last round, value winning the game, not just the round's score. */
+  playToWin: boolean;
+}
+export const HARD_OPTIONS: HardOptions = {
+  ...HARD_BUDGET,
+  playToWin: true,
+};
 
 /** How sharply a sampled hand is discounted for not matching its owner's bid (in tricks). */
 const BID_SPREAD = 1.2;
@@ -83,7 +97,8 @@ function sample(view: GameView, k: Knowledge, leader: SeatIdx, rng: Rng): Sample
  * Skull King hides most of the cards, so no bot can play perfectly; this is the strongest
  * practical approach, limited by its budget and by how well its simulated players play.
  */
-export function createHardBot(budget: HardBudget = HARD_BUDGET): Bot {
+export function createHardBot(options: Partial<HardOptions> = {}): Bot {
+  const budget: HardOptions = { ...HARD_OPTIONS, ...options };
   const memory = new Memory();
 
   /**
@@ -128,6 +143,8 @@ export function createHardBot(budget: HardBudget = HARD_BUDGET): Bot {
       const max = handSizeOf(view);
       const leader = nextLeader(view, me);
       const bid = view.bids[me] ?? 0;
+      const value = (r: Rollout, over: { load?: Load; wager?: 0 | 10 | 20 } = {}): number =>
+        myScore(view, me, r, over, budget.playToWin);
       const outcome = (
         s: Sample,
         bids: readonly number[],
@@ -146,7 +163,7 @@ export function createHardBot(budget: HardBudget = HARD_BUDGET): Bot {
             Array.from({ length: max + 1 }, (_, b) => b),
             (s, b, r) => {
               const bids = withBid(s.bids, b);
-              return myScore(view, me, bids, outcome(s, bids, r));
+              return value(outcome(s, bids, r));
             },
             rng,
           );
@@ -161,7 +178,7 @@ export function createHardBot(budget: HardBudget = HARD_BUDGET): Bot {
             k,
             leader,
             options,
-            (s, first, r) => myScore(view, me, s.bids, outcome(s, s.bids, r, first)),
+            (s, first, r) => value(outcome(s, s.bids, r, first)),
             rng,
           );
           return o.as
@@ -174,7 +191,7 @@ export function createHardBot(budget: HardBudget = HARD_BUDGET): Bot {
             k,
             leader,
             ['cannonball', 'grapeshot'],
-            (s, l, r) => myScore(view, me, s.bids, outcome(s, s.bids, r), { load: l }),
+            (s, l, r) => value(outcome(s, s.bids, r), { load: l }),
             rng,
           );
           return { t: 'cannon', load };
@@ -185,7 +202,7 @@ export function createHardBot(budget: HardBudget = HARD_BUDGET): Bot {
             k,
             leader,
             [0, 10, 20],
-            (s, w, r) => myScore(view, me, s.bids, outcome(s, s.bids, r), { wager: w }),
+            (s, w, r) => value(outcome(s, s.bids, r), { wager: w }),
             rng,
           );
           return { t: 'wager', amount };
@@ -199,7 +216,7 @@ export function createHardBot(budget: HardBudget = HARD_BUDGET): Bot {
             options,
             (s, d, r) => {
               const bids = withBid(s.bids, bid + d);
-              return myScore(view, me, bids, outcome(s, bids, r));
+              return value(outcome(s, bids, r));
             },
             rng,
           );
@@ -212,8 +229,7 @@ export function createHardBot(budget: HardBudget = HARD_BUDGET): Bot {
             k,
             leader,
             [me, ...seats.filter((s) => s !== me)],
-            (s, l, r) =>
-              myScore(view, me, s.bids, playOut({ ...s.deal, leader: l }, s.bids, max, null, r)),
+            (s, l, r) => value(playOut({ ...s.deal, leader: l }, s.bids, max, null, r)),
             rng,
           );
           return { t: 'ability', payload: { ability: 'rosie', leader: chosen } };
@@ -228,7 +244,7 @@ export function createHardBot(budget: HardBudget = HARD_BUDGET): Bot {
               const hands = s.deal.hands.map((h, seat) =>
                 seat === me ? h.filter((c) => c !== pair[0] && c !== pair[1]) : h,
               );
-              return myScore(view, me, s.bids, playOut({ ...s.deal, hands }, s.bids, max, null, r));
+              return value(playOut({ ...s.deal, hands }, s.bids, max, null, r));
             },
             rng,
           );

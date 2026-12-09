@@ -6,6 +6,7 @@ export const BOT_LEVELS: readonly BotLevel[] = ['easy', 'medium', 'hard'];
 
 /** Every bot there is: the lobby levels plus the random bot that stress-tests the engine. */
 export type BotKind = BotLevel | 'random';
+export const BOT_KINDS: readonly BotKind[] = [...BOT_LEVELS, 'random'];
 
 /** A decision, without the seat or the clock: the caller turns it into an engine action. */
 export type BotMove =
