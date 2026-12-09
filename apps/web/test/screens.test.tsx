@@ -1,0 +1,209 @@
+// @vitest-environment jsdom
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { GameView } from '@skull-king/engine';
+import type { RoomView } from '@skull-king/protocol';
+import { Final } from '../src/components/Final.tsx';
+import { Home } from '../src/components/Home.tsx';
+import { Lobby } from '../src/components/Lobby.tsx';
+import { RoundSummary } from '../src/components/RoundSummary.tsx';
+import { Table } from '../src/components/Table.tsx';
+import { useStore } from '../src/state/store.ts';
+
+const config = {
+  scoring: 'classic' as const,
+  cards: { tigress: false, loot: false, kraken: false, whale: false },
+  pirateAbilities: false,
+  cannon: false,
+  timeouts: { bidMs: 30000, playMs: 20000, abilityMs: 20000 },
+};
+const result = (round: number) => ({
+  round,
+  handSize: 1,
+  seats: [
+    { bid: 1, won: 1, base: 20, bonus: 0, total: 20, bonuses: [] },
+    { bid: 0, won: 1, base: -10, bonus: 0, total: -10, bonuses: [] },
+    { bid: 0, won: 0, base: 10, bonus: 0, total: 10, bonuses: [] },
+  ],
+});
+const game = (over: Partial<GameView> = {}): GameView => ({
+  viewer: 0,
+  config: { ...config, handSizes: [1, 2] },
+  seats: [
+    { id: 'a', name: 'Ann' },
+    { id: 'b', name: 'Bob' },
+    { id: 'c', name: 'Cy' },
+  ],
+  round: 1,
+  dealer: 0,
+  phase: { t: 'gameOver' },
+  turnId: 9,
+  scores: [40, -20, 20],
+  history: [result(0), result(1)],
+  hand: [],
+  handCounts: [0, 0, 0],
+  bids: [1, 0, 0],
+  hasBid: [true, true, true],
+  tricks: [],
+  legal: [],
+  ranks: [1, 3, 2],
+  ...over,
+});
+const room = (over: Partial<RoomView> = {}): RoomView => ({
+  code: 'ABCDE',
+  hostId: 'a',
+  status: 'lobby',
+  members: ['a', 'b', 'c'].map((id, i) => ({
+    id,
+    name: ['Ann', 'Bob', 'Cy'][i] as string,
+    ready: false,
+    connected: true,
+    seat: i,
+  })),
+  config,
+  game: null,
+  you: { id: 'a', seat: 0 },
+  ...over,
+});
+
+const sent: [string, unknown][] = [];
+beforeEach(() => {
+  sent.length = 0;
+  useStore.setState({
+    view: null,
+    status: 'open',
+    log: [],
+    chat: [],
+    toasts: [],
+    send: ((type: string, payload: unknown) => void sent.push([type, payload])) as never,
+  });
+});
+afterEach(cleanup);
+
+describe('Home', () => {
+  it('creates and joins rooms with a name', () => {
+    render(<Home />);
+    const create = screen.getByText('Create room') as HTMLButtonElement;
+    expect(create.disabled).toBe(true);
+    fireEvent.change(screen.getByPlaceholderText('Captain…'), { target: { value: ' Ann ' } });
+    fireEvent.click(create);
+    expect(sent).toEqual([['createRoom', { name: 'Ann' }]]);
+    fireEvent.change(screen.getByLabelText('Room code'), { target: { value: 'abcde' } });
+    fireEvent.click(screen.getByText('Join'));
+    expect(sent[1]).toEqual(['joinRoom', { code: 'ABCDE', name: 'Ann' }]);
+  });
+  it('is disabled while disconnected', () => {
+    useStore.setState({ status: 'closed' });
+    localStorage.setItem('sk:name', 'Ann');
+    render(<Home />);
+    expect((screen.getByText('Create room') as HTMLButtonElement).disabled).toBe(true);
+  });
+});
+
+describe('Lobby', () => {
+  it('lets only the host start, and only with 3 players', () => {
+    useStore.setState({ view: room() });
+    render(<Lobby />);
+    const start = screen.getByText('Start game') as HTMLButtonElement;
+    expect(start.disabled).toBe(false);
+    fireEvent.click(start);
+    expect(sent[0]).toEqual(['start', {}]);
+    fireEvent.click(screen.getAllByText('Kick')[0] as HTMLElement);
+    expect(sent[1]).toEqual(['kick', { playerId: 'b' }]);
+  });
+  it('shows a guest the waiting state and read-only settings', () => {
+    useStore.setState({ view: room({ you: { id: 'b', seat: 1 } }) });
+    render(<Lobby />);
+    expect((screen.getByText('Waiting for the host…') as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByLabelText('Bidding time') as HTMLSelectElement).disabled).toBe(true);
+    expect(screen.queryByText('Kick')).toBeNull();
+  });
+  it('sends the whole config when the host changes a timeout', () => {
+    useStore.setState({ view: room() });
+    render(<Lobby />);
+    fireEvent.change(screen.getByLabelText('Turn time'), { target: { value: '30000' } });
+    expect(sent[0]).toEqual([
+      'setConfig',
+      { config: { ...config, timeouts: { ...config.timeouts, playMs: 30000 } } },
+    ]);
+  });
+  it('needs 3 players to start', () => {
+    useStore.setState({ view: room({ members: room().members.slice(0, 2) }) });
+    render(<Lobby />);
+    expect((screen.getByText('Start game') as HTMLButtonElement).disabled).toBe(true);
+  });
+});
+
+describe('Final and summary', () => {
+  it('ranks players and draws the chart', () => {
+    useStore.setState({ view: room({ status: 'finished', game: game() }) });
+    const { container } = render(<Final />);
+    const names = [...container.querySelectorAll('.ranking .name')].map((n) => n.textContent);
+    expect(names).toEqual(['Ann', 'Cy', 'Bob']);
+    expect(container.querySelectorAll('polyline')).toHaveLength(3);
+    fireEvent.click(screen.getByText('Back to home'));
+    expect(useStore.getState().view).toBeNull();
+  });
+  it('shows round results with totals', () => {
+    render(<RoundSummary g={game({ phase: { t: 'roundEnd' } })} />);
+    expect(screen.getByText('Round 2 scores')).toBeTruthy();
+    expect(screen.getByText('+20')).toBeTruthy();
+    expect(screen.getAllByText('-10').length).toBeGreaterThan(0);
+  });
+});
+
+describe('Table', () => {
+  it('shows the bid picker, then waits for the others', () => {
+    vi.useFakeTimers();
+    const g = game({
+      phase: { t: 'bidding', deadline: Date.now() + 20000 },
+      hand: [1, 2],
+      handCounts: [2, 2, 2],
+      bids: [null, null, null],
+      hasBid: [false, false, false],
+      ranks: null,
+    });
+    useStore.setState({ view: room({ status: 'playing', game: g }) });
+    const { rerender } = render(<Table />);
+    expect(screen.getByRole('group', { name: 'Place your bid' })).toBeTruthy();
+    fireEvent.click(screen.getByLabelText('Bid 2'));
+    expect(sent.at(-1)).toEqual(['bid', { n: 2 }]);
+    useStore.setState({
+      view: room({ status: 'playing', game: { ...g, hasBid: [true, false, true] } }),
+    });
+    rerender(<Table />);
+    expect(screen.getByText('Waiting for Bob…')).toBeTruthy();
+    vi.useRealTimers();
+  });
+  it('only enables legal cards on your turn and asks how to play the Tigress', () => {
+    const g = game({
+      phase: { t: 'playing', turn: 0, deadline: Date.now() + 20000 },
+      hand: [1, 67],
+      legal: [1, 67],
+      handCounts: [2, 2, 2],
+      tricks: [{ leader: 0, plays: [], done: false, winner: null }],
+      ranks: null,
+    });
+    useStore.setState({ view: room({ status: 'playing', game: g }) });
+    render(<Table />);
+    fireEvent.click(screen.getByLabelText('Parrot 1'));
+    expect(sent.at(-1)).toEqual(['play', { card: 1 }]);
+    fireEvent.click(screen.getByLabelText('Tigress'));
+    fireEvent.click(screen.getByText('Escape'));
+    expect(sent.at(-1)).toEqual(['play', { card: 67, as: 'escape' }]);
+  });
+  it('ignores clicks on cards that are not legal', () => {
+    const g = game({
+      phase: { t: 'playing', turn: 0, deadline: Date.now() + 20000 },
+      hand: [1, 15],
+      legal: [1],
+      handCounts: [2, 2, 2],
+      tricks: [{ leader: 0, plays: [], done: false, winner: null }],
+      ranks: null,
+    });
+    useStore.setState({ view: room({ status: 'playing', game: g }) });
+    render(<Table />);
+    fireEvent.click(screen.getByLabelText('Chest 1'));
+    expect(sent).toEqual([]);
+  });
+});

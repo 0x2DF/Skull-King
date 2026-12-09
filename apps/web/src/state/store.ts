@@ -1,0 +1,163 @@
+import { create } from 'zustand';
+import type {
+  ClientMessageType,
+  ClientPayload,
+  RoomView,
+  ServerMessage,
+} from '@skull-king/protocol';
+import { GameSocket, type ConnectionStatus } from '../net/socket.ts';
+import { applyEvent } from './events.ts';
+import { describeEvent } from './log.ts';
+
+export interface ChatLine {
+  from: string;
+  name: string;
+  text: string;
+  at: number;
+}
+export interface Toast {
+  id: number;
+  text: string;
+}
+export interface LogLine {
+  id: number;
+  text: string;
+}
+
+interface State {
+  status: ConnectionStatus;
+  playerId: string | null;
+  view: RoomView | null;
+  seq: number;
+  /** Set while we wait for a snapshot after noticing a gap. */
+  desynced: boolean;
+  log: LogLine[];
+  chat: ChatLine[];
+  toasts: Toast[];
+  /** serverTime - clientTime, from pings. */
+  skew: number;
+  connect(): void;
+  send<T extends ClientMessageType>(type: T, payload: ClientPayload<T>): void;
+  /** Bid and show it at once; a rejection triggers a resync that corrects the screen. */
+  placeBid(n: number): void;
+  /** Leave the room (before the start) or step away from the table (mid-game). */
+  leave(): void;
+  dismissToast(id: number): void;
+  handle(msg: ServerMessage): void;
+}
+
+let nextId = 1;
+let socket: GameSocket | null = null;
+let pingTimer: ReturnType<typeof setInterval> | undefined;
+
+export const useStore = create<State>((set, get) => ({
+  status: 'connecting',
+  playerId: null,
+  view: null,
+  seq: 0,
+  desynced: false,
+  log: [],
+  chat: [],
+  toasts: [],
+  skew: 0,
+
+  connect() {
+    if (socket) return;
+    socket = new GameSocket({
+      onMessage: (m) => get().handle(m),
+      onStatus: (status) => {
+        set({ status, playerId: socket?.playerId ?? null });
+        clearInterval(pingTimer);
+        if (status === 'open') {
+          const ping = () => socket?.send('ping', { clientTime: Date.now() });
+          ping();
+          pingTimer = setInterval(ping, 10_000);
+        }
+      },
+    });
+    socket.start();
+  },
+
+  send(type, payload) {
+    if (!socket?.send(type, payload)) {
+      set((s) => ({ toasts: [...s.toasts, { id: nextId++, text: 'Not connected' }] }));
+    }
+  },
+
+  placeBid(n) {
+    const { view } = get();
+    const seat = view?.you.seat;
+    if (view?.game && seat != null) {
+      const g = view.game;
+      set({
+        view: {
+          ...view,
+          game: {
+            ...g,
+            bids: g.bids.map((b, i) => (i === seat ? n : b)),
+            hasBid: g.hasBid.map((b, i) => b || i === seat),
+          },
+        },
+      });
+    }
+    get().send('bid', { n });
+  },
+
+  leave() {
+    get().send('leaveRoom', {});
+    set({ view: null, seq: 0, log: [], chat: [] });
+    history.replaceState(null, '', location.pathname);
+  },
+
+  dismissToast(id) {
+    set((s) => ({ toasts: s.toasts.filter((t) => t.id !== id) }));
+  },
+
+  handle(msg) {
+    switch (msg.type) {
+      case 'snapshot':
+        set({ view: msg.payload.view, seq: msg.seq ?? 0, desynced: false });
+        if (!msg.payload.view) set({ log: [], chat: [] });
+        return;
+      case 'event': {
+        const { view, seq, desynced } = get();
+        const n = msg.seq ?? 0;
+        if (!view || desynced || n <= seq) return;
+        if (n !== seq + 1) {
+          set({ desynced: true });
+          socket?.send('resync', {});
+          return;
+        }
+        const e = msg.payload;
+        const next = applyEvent(view, e);
+        const text = describeEvent(next, e);
+        set((s) => ({
+          view: e.e === 'roomClosed' ? null : next,
+          seq: n,
+          log: text ? [...s.log, { id: nextId++, text }].slice(-200) : s.log,
+          chat: e.e === 'chat' ? [...s.chat, e].slice(-200) : s.chat,
+          toasts:
+            e.e === 'roomClosed'
+              ? [...s.toasts, { id: nextId++, text: 'The room was closed' }]
+              : s.toasts,
+        }));
+        return;
+      }
+      case 'error':
+        set((s) => ({ toasts: [...s.toasts, { id: nextId++, text: msg.payload.message }] }));
+        // A rejected move may leave an optimistic value on screen; the snapshot is the truth.
+        socket?.send('resync', {});
+        return;
+      case 'pong': {
+        const t1 = Date.now();
+        const { clientTime, serverTime } = msg.payload;
+        if (clientTime !== undefined)
+          set({ skew: serverTime - (clientTime + (t1 - clientTime) / 2) });
+        return;
+      }
+    }
+  },
+}));
+
+/** Current server time, corrected for clock skew. */
+export const serverNow = (): number => Date.now() + useStore.getState().skew;

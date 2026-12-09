@@ -213,7 +213,9 @@ function advance(state: GameState, now: number): ReduceResult {
 function start(state: GameState, now: number): ReduceResult {
   if (state.phase.t !== 'lobby') return err('wrongPhase', 'the game has already started');
   const [dealer, rngState] = nextInt(state.rngState, state.seats.length);
-  const events: GameEvent[] = [{ e: 'gameStarted', seats: state.seats, dealer }];
+  const events: GameEvent[] = [
+    { e: 'gameStarted', seats: state.seats, dealer, config: state.config },
+  ];
   return { state: dealRound({ ...state, rngState, dealer }, now, events), events };
 }
 
@@ -249,7 +251,7 @@ function timeout(state: GameState, turnId: number, now: number): ReduceResult {
   return { state, events: [] };
 }
 
-export function reduce(state: GameState, action: Action): ReduceResult {
+function reduceInner(state: GameState, action: Action): ReduceResult {
   switch (action.t) {
     case 'start':
       return start(state, action.now);
@@ -266,4 +268,14 @@ export function reduce(state: GameState, action: Action): ReduceResult {
     case 'ability':
       return err('unsupported', `${action.t} arrives with the special cards (M5)`);
   }
+}
+
+/** Apply an action. Appends a `phaseChanged` event whenever the phase or turn moved. */
+export function reduce(state: GameState, action: Action): ReduceResult {
+  const r = reduceInner(state, action);
+  if ('error' in r || r.state.turnId === state.turnId) return r;
+  return {
+    state: r.state,
+    events: [...r.events, { e: 'phaseChanged', phase: r.state.phase, turnId: r.state.turnId }],
+  };
 }

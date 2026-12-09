@@ -1,0 +1,161 @@
+import { AnimatePresence } from 'framer-motion';
+import { resolveTrick, type GameView, type Trick } from '@skull-king/engine';
+import { flyFrom, seatPosition } from '../layout.ts';
+import { useServerNow, useTrickDisplay } from '../hooks.ts';
+import { useStore } from '../state/store.ts';
+import { CardView } from './CardView.tsx';
+import { Hand } from './Hand.tsx';
+import { RoundSummary } from './RoundSummary.tsx';
+import { SidePanel } from './SidePanel.tsx';
+
+const tricksWon = (g: GameView, seat: number) => {
+  let n = 0;
+  for (const t of g.tricks) if (t.done && t.winner === seat) n++;
+  return n;
+};
+
+function SeatBadge({ g, seat, rel }: { g: GameView; seat: number; rel: number }) {
+  const members = useStore((s) => s.view?.members);
+  const now = useServerNow();
+  const n = g.seats.length;
+  const pos = seatPosition(rel, n);
+  const me = seat === g.viewer;
+  const member = members?.find((m) => m.id === g.seats[seat]?.id);
+  const phase = g.phase;
+  const active =
+    (phase.t === 'playing' && phase.turn === seat) || (phase.t === 'bidding' && !g.hasBid[seat]);
+  const total = phase.t === 'bidding' ? g.config.timeouts.bidMs : g.config.timeouts.playMs;
+  const deadline = phase.t === 'bidding' || phase.t === 'playing' ? phase.deadline : 0;
+  const frac = active && deadline ? Math.max(0, Math.min(1, (deadline - now) / total)) : 0;
+  const bid = g.bids[seat];
+  return (
+    <div
+      className={`seat ${active ? 'active' : ''} ${me ? 'me' : ''}`}
+      style={{ left: `${pos.x}%`, top: `${pos.y}%` }}
+      aria-label={`${g.seats[seat]?.name}${me ? ' (you)' : ''}`}
+    >
+      <div className="seat-name">
+        {seat === g.dealer && (
+          <span className="chip" title="Dealer">
+            D
+          </span>
+        )}
+        {g.seats[seat]?.name}
+        {member && !member.connected && (
+          <span className="away" title="Disconnected">
+            {' '}
+            ⚠
+          </span>
+        )}
+      </div>
+      <div className="seat-stats">
+        {bid !== null ? (
+          <>
+            bid {bid} · won {tricksWon(g, seat)}
+          </>
+        ) : g.hasBid[seat] ? (
+          'bid placed'
+        ) : (
+          'no bid yet'
+        )}
+      </div>
+      <div className="seat-score">{g.scores[seat]} pts</div>
+      {active && (
+        <div className="timer" role="progressbar" aria-label="Time left">
+          <div style={{ width: `${frac * 100}%` }} />
+        </div>
+      )}
+    </div>
+  );
+}
+
+function CenterTrick({ g, trick, held }: { g: GameView; trick: Trick | null; held: boolean }) {
+  const n = g.seats.length;
+  const me = g.viewer === 'spectator' ? 0 : g.viewer;
+  const winIdx = trick && trick.plays.length ? resolveTrick(trick.plays) : null;
+  return (
+    <div className="trick" aria-live="polite">
+      <AnimatePresence>
+        {trick?.plays.map((p, i) => (
+          <div className="trick-card" key={`${g.round}-${trick.leader}-${i}`}>
+            <CardView
+              card={p.card}
+              {...(p.as && { as: p.as })}
+              highlight={winIdx === i}
+              from={flyFrom((p.seat - me + n) % n, n)}
+            />
+            <span className="trick-name">{g.seats[p.seat]?.name}</span>
+          </div>
+        ))}
+      </AnimatePresence>
+      {held && trick?.winner != null && (
+        <div className="trick-winner">{g.seats[trick.winner]?.name} wins the trick</div>
+      )}
+    </div>
+  );
+}
+
+function BidPicker({ g }: { g: GameView }) {
+  const placeBid = useStore((s) => s.placeBid);
+  const me = g.viewer;
+  if (me === 'spectator' || g.phase.t !== 'bidding') return null;
+  if (g.hasBid[me]) {
+    const waiting = g.seats.filter((_, i) => !g.hasBid[i]).map((s) => s.name);
+    return <p className="status">Waiting for {waiting.join(', ') || 'everyone'}…</p>;
+  }
+  const max = g.handCounts[me] ?? 0;
+  return (
+    <div className="bid-picker" role="group" aria-label="Place your bid">
+      <p className="status">How many tricks will you win?</p>
+      <div className="row wrap">
+        {Array.from({ length: max + 1 }, (_, n) => (
+          <button key={n} className="btn bid" onClick={() => placeBid(n)} aria-label={`Bid ${n}`}>
+            {n}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+export function Table() {
+  const view = useStore((s) => s.view);
+  const g = view?.game;
+  const { trick, held } = useTrickDisplay(g?.tricks ?? [], g?.round ?? 0);
+  if (!view || !g) return null;
+  const n = g.seats.length;
+  const me = g.viewer === 'spectator' ? 0 : g.viewer;
+  const myTurn = g.phase.t === 'playing' && g.phase.turn === g.viewer;
+  const status =
+    g.phase.t === 'playing'
+      ? myTurn
+        ? 'Your turn — play a card'
+        : `${g.seats[g.phase.turn]?.name}'s turn`
+      : '';
+
+  return (
+    <div className="table-screen">
+      <header className="topbar">
+        <span>
+          Round {g.round + 1} / {g.config.handSizes.length}
+        </span>
+        <span className="muted">Room {view.code}</span>
+      </header>
+      <div className="main">
+        <section className="felt" aria-label="Table">
+          <div className="oval">
+            {g.seats.map((_, seat) => (
+              <SeatBadge key={seat} g={g} seat={seat} rel={(seat - me + n) % n} />
+            ))}
+            <CenterTrick g={g} trick={trick} held={held} />
+          </div>
+          <p className={`status ${myTurn ? 'mine' : ''}`}>{status}</p>
+          <BidPicker g={g} />
+          <Hand />
+        </section>
+        <SidePanel />
+      </div>
+      {g.phase.t === 'roundEnd' && !held && <RoundSummary g={g} />}
+    </div>
+  );
+}

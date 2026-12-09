@@ -104,7 +104,11 @@ describe('bidding', () => {
     for (let i = 0; i < 3; i++) s = must(s, { t: 'bid', seat: i, n: 1, now: 0 }).state;
     expect(s.phase.t).toBe('bidding');
     const r = must(s, { t: 'bid', seat: 3, n: 0, now: 5 });
-    expect(r.events.map((e) => (e as { e: string }).e)).toEqual(['bidPlaced', 'bidsRevealed']);
+    expect(r.events.map((e) => (e as { e: string }).e)).toEqual([
+      'bidPlaced',
+      'bidsRevealed',
+      'phaseChanged',
+    ]);
     expect(r.state.phase).toMatchObject({ t: 'playing', turn: (s.dealer + 1) % 4 });
   });
 });

@@ -2,7 +2,7 @@ import type { CardId, CardKind, GameConfig, MermaidName, PirateName, Suit } from
 
 const SUITS: Suit[] = ['parrot', 'chest', 'map', 'roger'];
 const PIRATES: PirateName[] = ['rosie', 'bendt', 'rascal', 'juanita', 'harry'];
-const MERMAIDS: MermaidName[] = ['syrena', 'sirena'];
+const MERMAIDS: MermaidName[] = ['alyra', 'sirena'];
 
 /**
  * Card layout (stable ids):

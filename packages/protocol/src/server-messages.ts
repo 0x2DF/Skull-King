@@ -73,12 +73,12 @@ type Envelope<T extends string, P> = {
 };
 
 export type ServerMessage =
-  | Envelope<'snapshot', { view: RoomView }>
+  | Envelope<'snapshot', { view: RoomView | null }>
   | Envelope<'event', WireEvent>
   | Envelope<'error', { code: ErrorCode; message: string }>
   | Envelope<'pong', { serverTime: number; clientTime?: number }>;
 
-export const snapshotMsg = (seq: number, view: RoomView): ServerMessage => ({
+export const snapshotMsg = (seq: number, view: RoomView | null): ServerMessage => ({
   v: PROTOCOL_VERSION,
   type: 'snapshot',
   seq,

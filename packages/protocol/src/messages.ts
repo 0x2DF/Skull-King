@@ -77,3 +77,9 @@ export const clientMessageSchema = z.discriminatedUnion('type', [
 
 export type ClientMessage = z.infer<typeof clientMessageSchema>;
 export type ClientMessageType = ClientMessage['type'];
+
+/** Payload type for a given client message type. */
+export type ClientPayload<T extends ClientMessageType> = Extract<
+  ClientMessage,
+  { type: T }
+>['payload'];

@@ -49,7 +49,7 @@ export class TestClient {
       const m = JSON.parse(d.toString()) as ServerMessage;
       this.messages.push(m);
       if (m.type === 'snapshot') {
-        this.view = m.payload.view;
+        this.view = m.payload.view; // null when the session has no room
         this.lastSeq = m.seq ?? 0;
       } else if (m.type === 'event' && m.seq !== undefined && m.seq > this.lastSeq) {
         if (m.seq !== this.lastSeq + 1) this.seqGaps++;

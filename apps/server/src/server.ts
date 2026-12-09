@@ -6,6 +6,7 @@ import {
   errorMsg,
   parseClientMessage,
   pongMsg,
+  snapshotMsg,
   type ClientMessage,
   type ErrorCode,
   type ServerMessage,
@@ -114,6 +115,7 @@ export function buildServer(opts: ServerOptions = {}): SkullKingServer {
     // A session that already has a room gets its seat back with a fresh snapshot.
     const room = registry.roomOf(sessionId);
     if (room) void room.enqueue(() => room.attach(sessionId, conn));
+    else conn.send(snapshotMsg(0, null)); // tells a reconnecting client it has no room
 
     ws.on('message', (data, isBinary) => {
       const msg = isBinary ? null : parseClientMessage(data.toString());

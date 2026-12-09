@@ -1,7 +1,7 @@
 export type Suit = 'parrot' | 'chest' | 'map' | 'roger'; // roger = trump
 export type CardValue = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14;
 export type PirateName = 'rosie' | 'bendt' | 'rascal' | 'juanita' | 'harry';
-export type MermaidName = 'syrena' | 'sirena';
+export type MermaidName = 'alyra' | 'sirena';
 
 export type CardKind =
   | { kind: 'number'; suit: Suit; value: CardValue }
@@ -127,7 +127,7 @@ export type AbilityPayload =
 
 /** Events carry only public information, except those with `to`, which go to that seat alone. */
 export type GameEvent =
-  | { e: 'gameStarted'; seats: Seat[]; dealer: SeatIdx; to?: undefined }
+  | { e: 'gameStarted'; seats: Seat[]; dealer: SeatIdx; config: GameConfig; to?: undefined }
   | { e: 'roundStarted'; round: number; dealer: SeatIdx; handSize: number; to?: undefined }
   | { e: 'handDealt'; seat: SeatIdx; cards: CardId[]; to: SeatIdx }
   | { e: 'bidPlaced'; seat: SeatIdx; to?: undefined }
@@ -135,7 +135,9 @@ export type GameEvent =
   | { e: 'cardPlayed'; seat: SeatIdx; card: CardId; as?: 'pirate' | 'escape'; to?: undefined }
   | { e: 'trickWon'; trick: number; winner: SeatIdx | null; to?: undefined }
   | { e: 'roundScored'; result: RoundResult; to?: undefined }
-  | { e: 'gameOver'; scores: number[]; ranks: number[]; to?: undefined };
+  | { e: 'gameOver'; scores: number[]; ranks: number[]; to?: undefined }
+  /** Emitted last whenever the phase or whose turn it is changes, so clients need no rules logic. */
+  | { e: 'phaseChanged'; phase: Phase; turnId: number; to?: undefined };
 
 export interface RuleError {
   code:
