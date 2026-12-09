@@ -27,6 +27,7 @@ function lobbyView(n: number, seat: number): RoomView {
     name: `P${i}`,
     ready: false,
     connected: true,
+    away: false,
     seat: null,
   }));
   return {
@@ -41,8 +42,9 @@ function lobbyView(n: number, seat: number): RoomView {
       cannon: false,
       timeouts: { bidMs: 30000, playMs: 20000, abilityMs: 20000 },
     },
+    paused: false,
     game: null,
-    you: { id: `p${seat}`, seat: null },
+    you: { id: `p${seat}`, seat: null, muted: [] },
   };
 }
 
@@ -101,7 +103,7 @@ describe('client event reducer', () => {
     let v = lobbyView(3, 0);
     v = applyEvent(v, {
       e: 'memberJoined',
-      member: { id: 'x', name: 'X', ready: false, connected: true, seat: null },
+      member: { id: 'x', name: 'X', ready: false, connected: true, away: false, seat: null },
     });
     expect(v.members).toHaveLength(4);
     v = applyEvent(v, { e: 'memberUpdated', id: 'x', ready: true });
@@ -115,6 +117,20 @@ describe('client event reducer', () => {
     expect(applyEvent(v, { e: 'configChanged', config: c }).config.cannon).toBe(true);
     // Events that only concern the store leave the view alone.
     expect(applyEvent(v, { e: 'chat', from: 'a', name: 'a', text: 'hi', at: 0 })).toBe(v);
+  });
+
+  it('applies away, pause and mute events; noop changes nothing', () => {
+    let v = lobbyView(3, 0);
+    v = applyEvent(v, { e: 'memberUpdated', id: 'p1', away: true });
+    expect(v.members.find((m) => m.id === 'p1')?.away).toBe(true);
+    v = applyEvent(v, { e: 'pausedChanged', paused: true });
+    expect(v.paused).toBe(true);
+    v = applyEvent(v, { e: 'muteChanged', playerId: 'p1', muted: true });
+    v = applyEvent(v, { e: 'muteChanged', playerId: 'p1', muted: true });
+    expect(v.you.muted).toEqual(['p1']);
+    v = applyEvent(v, { e: 'muteChanged', playerId: 'p1', muted: false });
+    expect(v.you.muted).toEqual([]);
+    expect(applyEvent(v, { e: 'noop' })).toBe(v);
   });
 
   it('ignores game events before a game exists', () => {

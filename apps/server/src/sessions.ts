@@ -9,6 +9,20 @@ interface Entry {
   session: Session;
   /** Set on a token that has been rotated: it keeps working until this time. */
   expires?: number;
+  /** When this entry was last written to the backend (activity is saved at most hourly). */
+  savedAt: number;
+}
+
+export interface SessionRow {
+  hash: string;
+  sessionId: string;
+  lastSeen: number;
+  expires: number | null;
+}
+
+/** Optional durable copy, so sessions (and so seats) survive a restart. */
+export interface SessionBackend {
+  save(row: SessionRow): void;
 }
 
 export interface SessionOptions {
@@ -17,6 +31,7 @@ export interface SessionOptions {
   idleMs?: number;
   /** How long a rotated token keeps working. */
   graceMs?: number;
+  backend?: SessionBackend;
 }
 
 const hash = (token: string) => createHash('sha256').update(token).digest('hex');
@@ -30,11 +45,13 @@ export class SessionStore {
   private now: () => number;
   private idleMs: number;
   private graceMs: number;
+  private backend: SessionBackend | undefined;
 
   constructor(opts: SessionOptions = {}) {
     this.now = opts.now ?? Date.now;
     this.idleMs = opts.idleMs ?? 30 * 24 * 3600 * 1000;
     this.graceMs = opts.graceMs ?? 60_000;
+    this.backend = opts.backend;
   }
 
   create(): { token: string; session: Session } {
@@ -56,6 +73,7 @@ export class SessionStore {
       return null;
     }
     entry.session.lastSeen = t;
+    if (t - entry.savedAt > 3600_000) this.save(h, entry);
     return entry.session;
   }
 
@@ -64,14 +82,44 @@ export class SessionStore {
     const session = this.authenticate(token);
     if (!session || !token) return null;
     const old = this.byHash.get(hash(token));
-    if (old && old.expires === undefined) old.expires = this.now() + this.graceMs;
+    if (old && old.expires === undefined) {
+      old.expires = this.now() + this.graceMs;
+      this.save(hash(token), old);
+    }
     return { token: this.issue(session), session };
   }
 
   private issue(session: Session): string {
     const token = randomBytes(32).toString('base64url');
-    this.byHash.set(hash(token), { session });
+    const entry: Entry = { session, savedAt: this.now() };
+    this.byHash.set(hash(token), entry);
+    this.save(hash(token), entry);
     return token;
+  }
+
+  private save(h: string, entry: Entry): void {
+    entry.savedAt = this.now();
+    this.backend?.save({
+      hash: h,
+      sessionId: entry.session.id,
+      lastSeen: entry.session.lastSeen,
+      expires: entry.expires ?? null,
+    });
+  }
+
+  /** Load rows saved by an earlier run. Rows of the same session share one Session object. */
+  restore(rows: SessionRow[]): void {
+    const sessions = new Map<string, Session>();
+    for (const r of rows) {
+      let s = sessions.get(r.sessionId);
+      if (!s) sessions.set(r.sessionId, (s = { id: r.sessionId, lastSeen: r.lastSeen }));
+      s.lastSeen = Math.max(s.lastSeen, r.lastSeen);
+      this.byHash.set(r.hash, {
+        session: s,
+        savedAt: this.now(),
+        ...(r.expires !== null && { expires: r.expires }),
+      });
+    }
   }
 
   /** Drop expired entries. */

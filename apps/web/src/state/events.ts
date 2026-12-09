@@ -36,6 +36,7 @@ export function applyEvent(view: RoomView, e: WireEvent): RoomView {
                 ...m,
                 ...(e.ready !== undefined && { ready: e.ready }),
                 ...(e.connected !== undefined && { connected: e.connected }),
+                ...(e.away !== undefined && { away: e.away }),
               }
             : m,
         ),
@@ -44,9 +45,22 @@ export function applyEvent(view: RoomView, e: WireEvent): RoomView {
       return { ...view, hostId: e.id };
     case 'configChanged':
       return { ...view, config: e.config };
+    case 'pausedChanged':
+      return { ...view, paused: e.paused };
+    case 'muteChanged':
+      return {
+        ...view,
+        you: {
+          ...view.you,
+          muted: e.muted
+            ? [...new Set([...view.you.muted, e.playerId])]
+            : view.you.muted.filter((id) => id !== e.playerId),
+        },
+      };
     case 'chat':
     case 'roomClosed':
-      return view; // handled by the store
+    case 'noop':
+      return view; // handled by the store, or nothing to show
     case 'gameStarted': {
       const n = e.seats.length;
       const members = view.members.map((m) => {

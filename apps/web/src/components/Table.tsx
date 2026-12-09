@@ -141,6 +141,11 @@ export function Table() {
         </span>
         <span className="muted">Room {view.code}</span>
       </header>
+      {view.paused && (
+        <div className="banner pause" role="status">
+          Game paused � waiting for a player to return
+        </div>
+      )}
       <div className="main">
         <section className="felt" aria-label="Table">
           <div className="oval">

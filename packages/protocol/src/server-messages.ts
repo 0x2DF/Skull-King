@@ -24,13 +24,17 @@ export type ErrorCode =
   | 'notEnoughPlayers'
   | 'gameStarted'
   | 'notSeated'
-  | 'serverBusy';
+  | 'serverBusy'
+  | 'rateLimited'
+  | 'kicked';
 
 export interface Member {
   id: string;
   name: string;
   ready: boolean;
   connected: boolean;
+  /** Marked after repeated timeouts; the seat is auto-played until the player returns. */
+  away: boolean;
   /** Seat index once the game has started. */
   seat: SeatIdx | null;
 }
@@ -43,10 +47,12 @@ export interface RoomView {
   status: RoomStatus;
   members: Member[];
   config: RoomConfig;
+  /** Timers are suspended while no human is present (connected and not away). */
+  paused: boolean;
   /** Present once the game has started. */
   game: GameView | null;
   /** The recipient's own id and seat. */
-  you: { id: string; seat: SeatIdx | null };
+  you: { id: string; seat: SeatIdx | null; muted: string[] };
 }
 
 /** Engine event as sent on the wire: hands dealt to other seats are reduced to a count. */
@@ -57,7 +63,12 @@ export type WireGameEvent =
 export type RoomEvent =
   | { e: 'memberJoined'; member: Member }
   | { e: 'memberLeft'; id: string }
-  | { e: 'memberUpdated'; id: string; ready?: boolean; connected?: boolean }
+  | { e: 'memberUpdated'; id: string; ready?: boolean; connected?: boolean; away?: boolean }
+  | { e: 'pausedChanged'; paused: boolean }
+  /** Sent only to the muter. */
+  | { e: 'muteChanged'; playerId: string; muted: boolean }
+  /** Stands in for an event this recipient may not see, so sequence numbers stay contiguous. */
+  | { e: 'noop' }
   | { e: 'hostChanged'; id: string }
   | { e: 'configChanged'; config: RoomConfig }
   | { e: 'chat'; from: string; name: string; text: string; at: number }

@@ -1,8 +1,9 @@
-import { randomBytes } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import {
   createGame,
   defaultHandSizes,
   isError,
+  ranks,
   reduce,
   validateConfig,
   viewFor,
@@ -12,6 +13,7 @@ import {
   type GameState,
   type ReduceResult,
   type RuleError,
+  type Seat,
 } from '@skull-king/engine';
 import {
   errorMsg,
@@ -21,17 +23,39 @@ import {
   type ErrorCode,
   type Member,
   type RoomConfig,
-  type RoomEvent,
   type RoomStatus,
   type RoomView,
   type ServerMessage,
   type WireEvent,
 } from '@skull-king/protocol';
+import type { Metrics } from './metrics.ts';
+import type { GamePersistence, Log } from './persistence.ts';
 
 export interface Connection {
   send(msg: ServerMessage): void;
   close(): void;
 }
+
+export interface RoomLimits {
+  /** Consecutive timeouts after which a seat is marked away. */
+  awayAfter: number;
+  /** Pause before an away seat's move is made for it, so the table stays readable. */
+  awayMoveMs: number;
+  /** A game with no human present is abandoned after this long. */
+  pauseAbandonMs: number;
+  /** A lobby with no activity is removed after this long. */
+  lobbyIdleMs: number;
+  /** A finished game is dropped from memory after this long (it stays in the database). */
+  finishedMs: number;
+}
+
+export const DEFAULT_LIMITS: RoomLimits = {
+  awayAfter: 2,
+  awayMoveMs: 600,
+  pauseAbandonMs: 3600_000,
+  lobbyIdleMs: 30 * 60_000,
+  finishedMs: 10 * 60_000,
+};
 
 export interface RoomDeps {
   now: () => number;
@@ -41,8 +65,10 @@ export interface RoomDeps {
   /** Called when a session stops belonging to the room (left, kicked, room closed). */
   onMemberRemoved: (sessionId: string) => void;
   onClosed: () => void;
-  /** Hook for the action log (M4). Awaited before anything is broadcast. */
-  persist?: (action: Action, state: GameState) => void | Promise<void>;
+  persist: GamePersistence | null;
+  log: Log;
+  metrics: Metrics;
+  limits: RoomLimits;
 }
 
 interface MemberRec {
@@ -51,9 +77,14 @@ interface MemberRec {
   ready: boolean;
   conn: Connection | null;
   seat: number | null;
+  away: boolean;
+  /** Timeouts in a row; reset by any move of the player. */
+  timeouts: number;
+  kicked: boolean;
 }
 
 export const MAX_ROOM_MEMBERS = 8;
+const NOOP: WireEvent = { e: 'noop' };
 
 export const defaultRoomConfig = (): RoomConfig => ({
   scoring: 'classic',
@@ -63,9 +94,18 @@ export const defaultRoomConfig = (): RoomConfig => ({
   timeouts: { bidMs: 30_000, playMs: 20_000, abilityMs: 20_000 },
 });
 
+interface EmitOptions {
+  /** Do not send to this member (they get a snapshot instead). */
+  skip?: string;
+  /** Only this member sees the event; everyone else gets a placeholder. */
+  only?: string;
+  /** Per-recipient rendering; return NOOP-like placeholder to hide it. */
+  render?: (m: MemberRec) => WireEvent;
+}
+
 /**
  * One actor per room. Everything that touches room state goes through `enqueue`, which runs
- * jobs strictly one at a time, so sockets, timers and (later) bots can never race.
+ * jobs strictly one at a time, so sockets, timers and bot moves can never race.
  */
 export class Room {
   readonly code: string;
@@ -74,32 +114,47 @@ export class Room {
   config: RoomConfig;
   game: GameState | null = null;
   seq = 0;
+  paused = false;
+  lastActivity: number;
+  finishedAt: number | null = null;
+  private gameId: string | null = null;
+  private actionSeq = 0;
   private members: MemberRec[] = [];
+  private muted = new Map<string, Set<string>>();
   private tail: Promise<unknown> = Promise.resolve();
   private timer: ReturnType<typeof setTimeout> | null = null;
+  private timerKey = '';
+  private abandonTimer: ReturnType<typeof setTimeout> | null = null;
   private closed = false;
   private deps: RoomDeps;
+  private log: Log;
 
   constructor(code: string, hostId: string, config: RoomConfig, deps: RoomDeps) {
-    this.deps = deps;
     this.code = code;
     this.hostId = hostId;
     this.config = config;
+    this.deps = deps;
+    this.log = deps.log.child({ roomId: code });
+    this.lastActivity = deps.now();
   }
 
   /** Run a job after all earlier ones have finished. Errors never break the queue. */
   enqueue<T>(job: () => T | Promise<T>): Promise<T> {
     const run = this.tail.then(job);
-    this.tail = run.catch(() => undefined);
+    this.tail = run.catch((err) =>
+      this.log.error({ err: String(err), seq: this.seq }, 'room job failed'),
+    );
     return run;
   }
 
   get isClosed(): boolean {
     return this.closed;
   }
-
-  memberIds(): string[] {
-    return this.members.map((m) => m.id);
+  get humanCount(): number {
+    return this.members.length;
+  }
+  get gameIdValue(): string | null {
+    return this.gameId;
   }
 
   has(sessionId: string): boolean {
@@ -109,39 +164,51 @@ export class Room {
   // ---- membership -------------------------------------------------------------------------
 
   /** Add a new member (lobby only) or re-attach an existing one. */
-  join(sessionId: string, name: string, conn: Connection): ErrorCode | null {
+  async join(sessionId: string, name: string, conn: Connection): Promise<ErrorCode | null> {
+    this.touch();
     const existing = this.rec(sessionId);
     if (existing) {
-      this.attach(sessionId, conn);
+      if (existing.kicked) return 'kicked';
+      await this.attach(sessionId, conn);
       return null;
     }
     if (this.status !== 'lobby') return 'gameStarted';
     if (this.members.length >= MAX_ROOM_MEMBERS) return 'roomFull';
-    const rec: MemberRec = { id: sessionId, name, ready: false, conn, seat: null };
+    const rec = this.newRec(sessionId, name, conn);
     this.members.push(rec);
-    this.emit({ e: 'memberJoined', member: this.memberOf(rec) }, sessionId);
+    this.emit({ e: 'memberJoined', member: this.memberOf(rec) }, { skip: sessionId });
     conn.send(snapshotMsg(this.seq, this.snapshot(rec)));
     return null;
   }
 
   /** Bind a (new) connection to a member; an older connection of the same session is closed. */
-  attach(sessionId: string, conn: Connection): void {
+  async attach(sessionId: string, conn: Connection): Promise<void> {
+    this.touch();
     const rec = this.rec(sessionId);
-    if (!rec) return;
+    if (!rec || rec.kicked) return;
     const old = rec.conn;
     rec.conn = conn;
     if (old && old !== conn) old.close();
-    this.emit({ e: 'memberUpdated', id: sessionId, connected: true }, sessionId);
+    // Coming back clears the away mark: the player is here again.
+    const wasAway = rec.away;
+    rec.away = false;
+    rec.timeouts = 0;
+    this.emit(
+      { e: 'memberUpdated', id: sessionId, connected: true, ...(wasAway && { away: false }) },
+      { skip: sessionId },
+    );
     conn.send(snapshotMsg(this.seq, this.snapshot(rec)));
+    await this.settle();
   }
 
   /** A socket went away. Ignored if the member has already moved to a newer connection. */
-  detach(sessionId: string, conn: Connection): void {
+  async detach(sessionId: string, conn: Connection): Promise<void> {
     const rec = this.rec(sessionId);
     if (!rec || rec.conn !== conn) return;
     rec.conn = null;
     this.emit({ e: 'memberUpdated', id: sessionId, connected: false });
     this.migrateHost();
+    await this.settle();
   }
 
   /** Request a fresh snapshot (for example after a sequence gap). */
@@ -150,10 +217,15 @@ export class Room {
     rec?.conn?.send(snapshotMsg(this.seq, this.snapshot(rec)));
   }
 
+  private newRec(id: string, name: string, conn: Connection | null): MemberRec {
+    return { id, name, ready: false, conn, seat: null, away: false, timeouts: 0, kicked: false };
+  }
+
   private removeMember(sessionId: string): void {
     const i = this.members.findIndex((m) => m.id === sessionId);
     if (i < 0) return;
     this.members.splice(i, 1);
+    this.muted.delete(sessionId);
     this.deps.onMemberRemoved(sessionId);
     this.emit({ e: 'memberLeft', id: sessionId });
     if (this.members.length === 0) return this.close();
@@ -164,7 +236,7 @@ export class Room {
   private migrateHost(): void {
     const host = this.rec(this.hostId);
     if (host?.conn) return;
-    const next = this.members.find((m) => m.conn);
+    const next = this.members.find((m) => m.conn && !m.kicked);
     if (next && next.id !== this.hostId) {
       this.hostId = next.id;
       this.emit({ e: 'hostChanged', id: next.id });
@@ -174,14 +246,49 @@ export class Room {
     }
   }
 
+  /** Close the room: everyone is told, the room disappears from the registry. */
   close(): void {
     if (this.closed) return;
-    this.closed = true;
-    if (this.timer) clearTimeout(this.timer);
+    this.dispose();
     this.emit({ e: 'roomClosed' });
     for (const m of this.members) this.deps.onMemberRemoved(m.id);
     this.members = [];
     this.deps.onClosed();
+  }
+
+  /** Stop all timers without telling anyone (server shutdown). The game stays resumable. */
+  dispose(): void {
+    this.closed = true;
+    this.clearTimer();
+    if (this.abandonTimer) clearTimeout(this.abandonTimer);
+    this.abandonTimer = null;
+  }
+
+  /** Record a running game as abandoned, then close. */
+  private async abandon(): Promise<void> {
+    if (this.closed) return;
+    this.log.info({ seq: this.seq }, 'game abandoned (no human returned)');
+    if (this.gameId && this.status === 'playing') {
+      await this.deps.persist?.finished(this.gameId, this.code, 'abandoned', [], this.deps.now());
+    }
+    this.close();
+  }
+
+  /** Called periodically by the registry: drop idle lobbies and old finished games. */
+  async reap(): Promise<void> {
+    if (this.closed) return;
+    const idle = this.deps.now() - this.lastActivity;
+    if (this.status === 'lobby' && idle > this.deps.limits.lobbyIdleMs) {
+      this.log.info({}, 'closing idle lobby');
+      this.close();
+    } else if (
+      this.status === 'finished' &&
+      this.finishedAt !== null &&
+      this.deps.now() - this.finishedAt > this.deps.limits.finishedMs
+    ) {
+      this.log.info({}, 'dropping finished game from memory');
+      this.close();
+    }
   }
 
   // ---- message handling -------------------------------------------------------------------
@@ -190,6 +297,7 @@ export class Room {
   async handle(sessionId: string, msg: ClientMessage): Promise<void> {
     const rec = this.rec(sessionId);
     if (!rec || this.closed) return;
+    this.touch();
     const fail = (code: ErrorCode, message: string) => rec.conn?.send(errorMsg(code, message));
 
     switch (msg.type) {
@@ -198,83 +306,110 @@ export class Room {
         else {
           // Seats are never removed once the game has started: the player just stops watching.
           rec.conn = null;
-          this.emit({ e: 'memberUpdated', id: sessionId, connected: false });
+          rec.away = true;
+          this.emit({ e: 'memberUpdated', id: sessionId, connected: false, away: true });
           this.deps.onMemberRemoved(sessionId);
           this.migrateHost();
         }
-        return;
+        break;
       case 'resync':
-        return this.resync(sessionId);
-      case 'chat':
-        return this.emit({
+        this.resync(sessionId);
+        break;
+      case 'chat': {
+        const ev: WireEvent = {
           e: 'chat',
           from: sessionId,
           name: rec.name,
           text: msg.payload.text,
           at: this.deps.now(),
-        });
-      case 'mute':
-        return fail('unsupported', 'muting arrives in M4');
+        };
+        this.emit(ev, { render: (m) => (this.muted.get(m.id)?.has(sessionId) ? NOOP : ev) });
+        break;
+      }
+      case 'mute': {
+        const { playerId, muted } = msg.payload;
+        if (playerId === sessionId || !this.has(playerId))
+          return fail('notInRoom', 'no such player');
+        const set = this.muted.get(sessionId) ?? new Set<string>();
+        if (muted) set.add(playerId);
+        else set.delete(playerId);
+        this.muted.set(sessionId, set);
+        // Only the muter hears about it; the muted player is never told.
+        this.emit({ e: 'muteChanged', playerId, muted }, { only: sessionId });
+        break;
+      }
       case 'ready':
         if (this.status !== 'lobby') return fail('wrongPhase', 'the game has already started');
         rec.ready = msg.payload.ready;
-        return this.emit({ e: 'memberUpdated', id: sessionId, ready: rec.ready });
+        this.emit({ e: 'memberUpdated', id: sessionId, ready: rec.ready });
+        break;
       case 'setConfig': {
         if (sessionId !== this.hostId) return fail('notHost', 'only the host can change settings');
         if (this.status !== 'lobby') return fail('wrongPhase', 'the game has already started');
         const bad = this.checkConfig(msg.payload.config, Math.max(3, this.members.length));
         if (bad) return fail(bad.code, bad.message);
         this.config = msg.payload.config;
-        return this.emit({ e: 'configChanged', config: this.config });
+        this.emit({ e: 'configChanged', config: this.config });
+        break;
       }
       case 'kick': {
         if (sessionId !== this.hostId) return fail('notHost', 'only the host can kick');
-        if (this.status !== 'lobby') return fail('unsupported', 'kicking mid-game arrives in M4');
         const target = this.rec(msg.payload.playerId);
         if (!target || target.id === sessionId) return fail('notInRoom', 'no such player');
         const conn = target.conn;
-        this.removeMember(target.id);
+        if (this.status === 'lobby') this.removeMember(target.id);
+        else {
+          // The seat stays (it is part of the game) but is played automatically from now on.
+          target.kicked = true;
+          target.away = true;
+          target.conn = null;
+          this.deps.onMemberRemoved(target.id);
+          this.emit({ e: 'memberUpdated', id: target.id, connected: false, away: true });
+        }
         conn?.close();
-        return;
+        break;
       }
       case 'start':
-        return this.startGame(rec, fail);
+        await this.startGame(rec, fail);
+        break;
       case 'bid':
-        return this.act(
-          rec,
-          { t: 'bid', seat: rec.seat as number, n: msg.payload.n, now: 0 },
-          fail,
-        );
+        await this.act(rec, { t: 'bid', seat: rec.seat as number, n: msg.payload.n, now: 0 }, fail);
+        break;
       case 'cannon':
-        return this.act(
+        await this.act(
           rec,
           { t: 'cannon', seat: rec.seat as number, load: msg.payload.load, now: 0 },
           fail,
         );
+        break;
       case 'wager':
-        return this.act(
+        await this.act(
           rec,
           { t: 'wager', seat: rec.seat as number, amount: msg.payload.amount, now: 0 },
           fail,
         );
+        break;
       case 'play': {
         const { card, as } = msg.payload;
         const action: Action = as
           ? { t: 'play', seat: rec.seat as number, card, as, now: 0 }
           : { t: 'play', seat: rec.seat as number, card, now: 0 };
-        return this.act(rec, action, fail);
+        await this.act(rec, action, fail);
+        break;
       }
       case 'ability':
-        return this.act(
+        await this.act(
           rec,
           { t: 'ability', seat: rec.seat as number, payload: msg.payload.payload, now: 0 },
           fail,
         );
+        break;
       case 'createRoom':
       case 'joinRoom':
       case 'ping':
         return; // handled by the server layer
     }
+    await this.settle();
   }
 
   private checkConfig(c: RoomConfig, players: number): RuleError | null {
@@ -291,15 +426,28 @@ export class Room {
     if (this.status !== 'lobby') return fail('wrongPhase', 'the game has already started');
     const n = this.members.length;
     if (n < 3) return fail('notEnoughPlayers', 'at least 3 players are needed');
-    const created = createGame(
-      this.toGameConfig(this.config, n),
-      this.members.map((m) => ({ id: m.id, name: m.name })),
-      this.deps.newSeed(),
-    );
+    const seats: Seat[] = this.members.map((m) => ({ id: m.id, name: m.name }));
+    const config = this.toGameConfig(this.config, n);
+    const seed = this.deps.newSeed();
+    const created = createGame(config, seats, seed);
     if (isError(created)) return fail(created.code, created.message);
     this.members.forEach((m, i) => (m.seat = i));
     this.game = created;
     this.status = 'playing';
+    this.gameId = randomUUID();
+    this.actionSeq = 0;
+    this.deps.metrics.inc('gamesStarted');
+    this.log.info({ gameId: this.gameId, players: n }, 'game started');
+    await this.deps.persist?.gameStarted({
+      gameId: this.gameId,
+      roomCode: this.code,
+      hostId: this.hostId,
+      roomConfig: this.config,
+      config,
+      seed,
+      seats,
+      at: this.deps.now(),
+    });
     await this.apply({ t: 'start', now: this.deps.now() });
   }
 
@@ -310,67 +458,239 @@ export class Room {
   ): Promise<void> {
     if (!this.game) return fail('wrongPhase', 'the game has not started');
     if (rec.seat === null) return fail('notSeated', 'you have no seat in this game');
+    if (rec.kicked) return fail('kicked', 'you were removed from this game');
+    await this.markPresent(rec);
     const err = await this.apply({ ...action, now: this.deps.now() } as Action);
     if (err) fail(err.code, err.message);
+  }
+
+  /** A move proves the player is here: clear timeouts and the away mark. */
+  private async markPresent(rec: MemberRec): Promise<void> {
+    rec.timeouts = 0;
+    if (rec.away && !rec.kicked) {
+      rec.away = false;
+      this.emit({ e: 'memberUpdated', id: rec.id, away: false });
+    }
+    await this.updatePause();
   }
 
   /** Reduce, persist, then broadcast. Returns the rule error, if any. */
   private async apply(action: Action): Promise<RuleError | null> {
     const game = this.game as GameState;
     const r: ReduceResult = reduce(game, action);
-    if ('error' in r) return r.error;
+    if ('error' in r) {
+      this.deps.metrics.inc('actionsRejected');
+      this.log.debug({ seq: this.seq, action: action.t, code: r.error.code }, 'action rejected');
+      return r.error;
+    }
     this.game = r.state;
-    await this.deps.persist?.(action, r.state);
-    for (const e of r.events) this.emit(wire(e), undefined, e);
-    this.afterChange();
+    this.actionSeq++;
+    this.deps.metrics.inc('actionsApplied');
+    if (this.gameId)
+      await this.deps.persist?.action(this.gameId, this.actionSeq, action, action.now);
+    for (const e of r.events) this.emit(...wire(e));
+    if (this.gameId && r.state.phase.t === 'roundEnd') {
+      await this.deps.persist?.snapshot(this.gameId, this.actionSeq, r.state);
+    }
+    if (r.state.phase.t === 'gameOver') await this.finish(r.state);
     return null;
   }
 
-  private afterChange(): void {
-    const game = this.game;
-    if (!game) return;
-    if (game.phase.t === 'gameOver') this.status = 'finished';
+  private async finish(state: GameState): Promise<void> {
+    this.status = 'finished';
+    this.finishedAt = this.deps.now();
+    this.deps.metrics.inc('gamesFinished');
+    this.log.info({ gameId: this.gameId, seq: this.seq, scores: state.scores }, 'game finished');
+    const rk = ranks(state.scores);
+    if (this.gameId) {
+      await this.deps.persist?.finished(
+        this.gameId,
+        this.code,
+        'finished',
+        state.seats.map((s, seat) => ({
+          seat,
+          name: s.name,
+          score: state.scores[seat] as number,
+          rank: rk[seat] as number,
+        })),
+        this.finishedAt,
+      );
+    }
+  }
+
+  // ---- timers, away and pause -------------------------------------------------------------
+
+  /** Seats the game is currently waiting for. */
+  private pendingSeats(): number[] {
+    const g = this.game;
+    if (!g) return [];
+    const p = g.phase;
+    switch (p.t) {
+      case 'bidding':
+        return g.bids.flatMap((b, i) => (b === null ? [i] : []));
+      case 'playing':
+        return [p.turn];
+      case 'ability':
+      case 'wager':
+      case 'bidAdjust':
+        return [p.actor];
+      case 'cannon':
+        return g.seats.map((_, i) => i);
+      default:
+        return [];
+    }
+  }
+
+  private seatRec(seat: number): MemberRec | undefined {
+    return this.members.find((m) => m.seat === seat);
+  }
+
+  /** Pause when no human is present, resume (with fresh clocks) when one returns. */
+  private async updatePause(): Promise<void> {
+    if (this.status !== 'playing' || !this.game || this.closed) return;
+    const present = this.members.some((m) => m.seat !== null && m.conn && !m.away && !m.kicked);
+    if (!present && !this.paused) {
+      this.paused = true;
+      this.clearTimer();
+      this.emit({ e: 'pausedChanged', paused: true });
+      this.log.info({ seq: this.seq }, 'game paused: no human present');
+      this.abandonTimer = setTimeout(() => {
+        void this.enqueue(() => (this.paused ? this.abandon() : undefined));
+      }, this.deps.limits.pauseAbandonMs);
+      this.abandonTimer.unref?.();
+    } else if (present && this.paused) {
+      this.paused = false;
+      if (this.abandonTimer) clearTimeout(this.abandonTimer);
+      this.abandonTimer = null;
+      this.emit({ e: 'pausedChanged', paused: false });
+      this.log.info({ seq: this.seq }, 'game resumed');
+      await this.apply({ t: 'resume', now: this.deps.now() });
+    }
+  }
+
+  private clearTimer(): void {
     if (this.timer) clearTimeout(this.timer);
     this.timer = null;
-    if (game.phase.t === 'roundEnd') {
-      const turnId = game.turnId;
-      this.timer = setTimeout(() => {
-        void this.enqueue(async () => {
-          // Ignore if the state moved on while the timer was pending.
-          if (this.closed || !this.game || this.game.turnId !== turnId) return;
-          await this.apply({ t: 'advance', now: this.deps.now() });
-        });
-      }, this.deps.roundEndMs);
-      this.timer.unref?.();
+    this.timerKey = '';
+  }
+
+  /** Arm the one timer a room may have: the current deadline, or the next-round delay. */
+  private armTimer(): void {
+    const game = this.game;
+    if (this.closed || this.paused || !game || this.status !== 'playing') return this.clearTimer();
+    const p = game.phase;
+    const turnId = game.turnId;
+    let delay: number;
+    let job: () => Promise<void>;
+    let key: string;
+    if (p.t === 'roundEnd') {
+      delay = this.deps.roundEndMs;
+      key = `${turnId}:advance`;
+      job = async () => {
+        await this.apply({ t: 'advance', now: this.deps.now() });
+      };
+    } else if ('deadline' in p) {
+      const pending = this.pendingSeats();
+      const instant =
+        pending.length > 0 &&
+        pending.every((s) => this.seatRec(s)?.away || this.seatRec(s)?.kicked);
+      delay = instant ? this.deps.limits.awayMoveMs : Math.max(0, p.deadline - this.deps.now());
+      key = `${turnId}:${instant ? 'away' : 'deadline'}`;
+      job = () => this.fireTimeout(turnId);
+    } else return this.clearTimer();
+
+    if (this.timer && this.timerKey === key) return; // already armed for this exact situation
+    this.clearTimer();
+    this.timerKey = key;
+    this.timer = setTimeout(() => {
+      this.timer = null;
+      void this.enqueue(async () => {
+        // The state may have moved on while the timer was pending; stale timers do nothing.
+        if (this.closed || this.paused || !this.game || this.game.turnId !== turnId) return;
+        await job();
+        await this.settle();
+      });
+    }, delay);
+    this.timer.unref?.();
+  }
+
+  private async fireTimeout(turnId: number): Promise<void> {
+    const pending = this.pendingSeats();
+    const err = await this.apply({ t: 'timeout', turnId, now: this.deps.now() });
+    if (err) return;
+    for (const seat of pending) {
+      const rec = this.seatRec(seat);
+      if (!rec || rec.away || rec.kicked) continue;
+      rec.timeouts++;
+      if (rec.timeouts >= this.deps.limits.awayAfter) {
+        rec.away = true;
+        this.log.info({ seq: this.seq, seat }, 'seat marked away');
+        this.emit({ e: 'memberUpdated', id: rec.id, away: true });
+      }
     }
+  }
+
+  /** After anything changed: re-evaluate pause and timers. */
+  private async settle(): Promise<void> {
+    await this.updatePause();
+    this.armTimer();
+  }
+
+  /** Re-arm timers after a restart (the state was rebuilt from the database). */
+  async restoreGame(opts: {
+    gameId: string;
+    state: GameState;
+    actionSeq: number;
+    members: Seat[];
+    hostId: string;
+  }): Promise<void> {
+    this.gameId = opts.gameId;
+    this.game = opts.state;
+    this.actionSeq = opts.actionSeq;
+    this.status = opts.state.phase.t === 'gameOver' ? 'finished' : 'playing';
+    this.members = opts.members.map((s, i) => ({ ...this.newRec(s.id, s.name, null), seat: i }));
+    this.hostId = this.rec(opts.hostId) ? opts.hostId : (this.members[0]?.id ?? opts.hostId);
+    await this.settle();
   }
 
   // ---- fan-out ----------------------------------------------------------------------------
 
   /** Send one event (one sequence number) to every connected member. */
-  private emit(e: WireEvent, skip?: string, source?: GameEvent): void {
+  private emit(e: WireEvent, opts: EmitOptions = {}, source?: GameEvent): void {
     const seq = ++this.seq;
     for (const m of this.members) {
-      if (!m.conn || m.id === skip) continue;
+      if (!m.conn || m.id === opts.skip) continue;
       let out: WireEvent = e;
-      if (source?.e === 'handDealt') {
+      if (opts.only !== undefined && m.id !== opts.only) out = NOOP;
+      else if (source?.e === 'handDealt') {
         const own = m.seat === source.seat;
         out = own
           ? { e: 'handDealt', seat: source.seat, count: source.cards.length, cards: source.cards }
           : { e: 'handDealt', seat: source.seat, count: source.cards.length };
-      }
+      } else if (opts.render) out = opts.render(m);
       m.conn.send(eventMsg(seq, out));
     }
   }
 
   // ---- views ------------------------------------------------------------------------------
 
+  private touch(): void {
+    this.lastActivity = this.deps.now();
+  }
+
   private rec(id: string): MemberRec | undefined {
     return this.members.find((m) => m.id === id);
   }
 
   private memberOf(m: MemberRec): Member {
-    return { id: m.id, name: m.name, ready: m.ready, connected: m.conn !== null, seat: m.seat };
+    return {
+      id: m.id,
+      name: m.name,
+      ready: m.ready,
+      connected: m.conn !== null,
+      away: m.away,
+      seat: m.seat,
+    };
   }
 
   snapshot(rec: MemberRec): RoomView {
@@ -380,17 +700,17 @@ export class Room {
       status: this.status,
       members: this.members.map((m) => this.memberOf(m)),
       config: this.config,
+      paused: this.paused,
       game: this.game ? viewFor(this.game, rec.seat ?? 'spectator') : null,
-      you: { id: rec.id, seat: rec.seat },
+      you: { id: rec.id, seat: rec.seat, muted: [...(this.muted.get(rec.id) ?? [])] },
     };
   }
 }
 
-/** Placeholder mapping: handDealt is rewritten per recipient in `emit`. */
-function wire(e: GameEvent): WireEvent {
-  if (e.e === 'handDealt') return { e: 'handDealt', seat: e.seat, count: e.cards.length };
-  return e as Exclude<GameEvent, { e: 'handDealt' }>;
+/** Engine event → wire event plus the source event (hands are rewritten per recipient). */
+function wire(e: GameEvent): [WireEvent, EmitOptions, GameEvent] {
+  if (e.e === 'handDealt') return [{ e: 'handDealt', seat: e.seat, count: e.cards.length }, {}, e];
+  return [e as Exclude<GameEvent, { e: 'handDealt' }>, {}, e];
 }
 
 export const newSeed = (): string => randomBytes(16).toString('hex');
-export type { RoomEvent };

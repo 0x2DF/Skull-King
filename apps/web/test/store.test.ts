@@ -6,7 +6,7 @@ const view = (): RoomView => ({
   code: 'ABCDE',
   hostId: 'a',
   status: 'lobby',
-  members: [{ id: 'a', name: 'A', ready: false, connected: true, seat: null }],
+  members: [{ id: 'a', name: 'A', ready: false, connected: true, away: false, seat: null }],
   config: {
     scoring: 'classic',
     cards: { tigress: false, loot: false, kraken: false, whale: false },
@@ -14,8 +14,9 @@ const view = (): RoomView => ({
     cannon: false,
     timeouts: { bidMs: 30000, playMs: 20000, abilityMs: 20000 },
   },
+  paused: false,
   game: null,
-  you: { id: 'a', seat: null },
+  you: { id: 'a', seat: null, muted: [] },
 });
 const snap = (seq: number, v: RoomView | null): ServerMessage => ({
   v: 1,
@@ -29,7 +30,7 @@ const joined = (seq: number, id: string): ServerMessage => ({
   seq,
   payload: {
     e: 'memberJoined',
-    member: { id, name: id, ready: false, connected: true, seat: null },
+    member: { id, name: id, ready: false, connected: true, away: false, seat: null },
   },
 });
 

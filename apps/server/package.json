@@ -10,10 +10,14 @@
   "dependencies": {
     "@skull-king/engine": "workspace:*",
     "@skull-king/protocol": "workspace:*",
+    "drizzle-orm": "^0.45.4",
     "fastify": "^5",
+    "pino": "^10.4.0",
+    "postgres": "^4.3.0",
     "ws": "^8"
   },
   "devDependencies": {
+    "@electric-sql/pglite": "^0.6.3",
     "@types/ws": "^8"
   }
 }

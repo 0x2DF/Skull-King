@@ -58,11 +58,13 @@ const room = (over: Partial<RoomView> = {}): RoomView => ({
     name: ['Ann', 'Bob', 'Cy'][i] as string,
     ready: false,
     connected: true,
+    away: false,
     seat: i,
   })),
   config,
+  paused: false,
   game: null,
-  you: { id: 'a', seat: 0 },
+  you: { id: 'a', seat: 0, muted: [] },
   ...over,
 });
 
@@ -112,7 +114,7 @@ describe('Lobby', () => {
     expect(sent[1]).toEqual(['kick', { playerId: 'b' }]);
   });
   it('shows a guest the waiting state and read-only settings', () => {
-    useStore.setState({ view: room({ you: { id: 'b', seat: 1 } }) });
+    useStore.setState({ view: room({ you: { id: 'b', seat: 1, muted: [] } }) });
     render(<Lobby />);
     expect((screen.getByText('Waiting for the host…') as HTMLButtonElement).disabled).toBe(true);
     expect((screen.getByLabelText('Bidding time') as HTMLSelectElement).disabled).toBe(true);

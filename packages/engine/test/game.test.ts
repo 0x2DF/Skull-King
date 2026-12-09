@@ -275,6 +275,28 @@ describe('timeouts', () => {
   });
 });
 
+describe('resume', () => {
+  it('restarts the clock of a timed phase and bumps turnId, so old timers go stale', () => {
+    const s = must(newGame(), { t: 'start', now: 1000 }).state;
+    const r = must(s, { t: 'resume', now: 90_000 });
+    expect(r.state.phase).toMatchObject({ t: 'bidding', deadline: 120_000 });
+    expect(r.state.turnId).toBe(s.turnId + 1);
+    expect(r.events).toEqual([{ e: 'phaseChanged', phase: r.state.phase, turnId: r.state.turnId }]);
+    expect(must(r.state, { t: 'timeout', turnId: s.turnId, now: 0 }).state).toBe(r.state);
+    const playing = bidAll(started(), 0, 5);
+    expect(must(playing, { t: 'resume', now: 50 }).state.phase).toMatchObject({
+      t: 'playing',
+      deadline: 20_050,
+    });
+  });
+  it('does nothing in phases without a clock', () => {
+    const s = newGame();
+    const r = must(s, { t: 'resume', now: 5 });
+    expect(r.state).toBe(s);
+    expect(r.events).toEqual([]);
+  });
+});
+
 describe('special actions are not available yet', () => {
   it.each(['cannon', 'wager', 'ability'] as const)('%s is unsupported', (t) => {
     const a = {

@@ -8,7 +8,11 @@ let port: number;
 const clients: TestClient[] = [];
 
 beforeEach(async () => {
-  server = buildServer({ secureCookies: false, roundEndMs: 0 });
+  server = buildServer({
+    secureCookies: false,
+    roundEndMs: 0,
+    rateLimit: { burst: 5000, perSecond: 5000 }, // the test clients resync after every event
+  });
   port = await server.listen(0);
 });
 afterEach(async () => {
@@ -200,8 +204,8 @@ describe('rooms', () => {
     expect((await p1.nextError(2)).code).toBe('notHost');
     host.send('start', {});
     expect((await host.nextError()).code).toBe('notEnoughPlayers');
-    host.send('mute', { playerId: p1.playerId, muted: true });
-    expect((await host.nextError(1)).code).toBe('unsupported');
+    host.send('kick', { playerId: 'nobody' });
+    expect((await host.nextError(1)).code).toBe('notInRoom');
   });
   it('rejects unsupported settings until the special cards exist', async () => {
     const { cs } = await lobby(3);
@@ -227,6 +231,101 @@ describe('rooms', () => {
         ),
       );
     }
+  });
+});
+
+describe('mute', () => {
+  const events = (c: TestClient, name: string) =>
+    c.messages.filter((m) => m.type === 'event' && m.payload.e === name);
+
+  it('hides chat from a muted player for the muter only, keeping sequence numbers contiguous', async () => {
+    const { cs } = await lobby(3);
+    const [a, b, c] = cs as [TestClient, TestClient, TestClient];
+    a.send('mute', { playerId: b.playerId, muted: true });
+    await a.waitFor(() => events(a, 'muteChanged').length === 1);
+    expect(events(b, 'muteChanged')).toHaveLength(0); // the muted player is never told
+    b.send('chat', { text: 'hello from b' });
+    await c.waitFor(() => events(c, 'chat').length === 1);
+    await b.waitFor(() => events(b, 'chat').length === 1);
+    await a.waitFor(() => events(a, 'noop').length >= 1);
+    expect(events(a, 'chat')).toHaveLength(0);
+    expect(JSON.stringify(a.messages)).not.toContain('hello from b');
+    expect(a.seqGaps + b.seqGaps + c.seqGaps).toBe(0);
+    // Unmuting restores delivery; the snapshot lists who you muted.
+    a.send('mute', { playerId: b.playerId, muted: false });
+    await a.waitFor(() => events(a, 'muteChanged').length === 2);
+    b.send('chat', { text: 'second' });
+    await a.waitFor(() => events(a, 'chat').length === 1);
+    a.send('mute', { playerId: b.playerId, muted: true });
+    await a.waitFor(() => events(a, 'muteChanged').length === 3);
+    a.send('resync', {});
+    await a.waitFor(
+      () =>
+        a.view?.you.muted.length === 1 &&
+        a.messages.filter((m) => m.type === 'snapshot').length > 1,
+    );
+  });
+  it('rejects muting yourself or a stranger', async () => {
+    const { cs } = await lobby(3);
+    cs[0]!.send('mute', { playerId: cs[0]!.playerId, muted: true });
+    expect((await cs[0]!.nextError()).code).toBe('notInRoom');
+    cs[0]!.send('mute', { playerId: 'ghost', muted: true });
+    expect((await cs[0]!.nextError(1)).code).toBe('notInRoom');
+  });
+});
+
+describe('rate limiting', () => {
+  it('rejects bursts, closes persistent flooders, and counts garbage heavily', async () => {
+    const s = buildServer({ secureCookies: false, rateLimit: { burst: 5, perSecond: 1 } });
+    const p = await s.listen(0);
+    const c = await TestClient.create(p);
+    for (let i = 0; i < 10; i++) c.send('ping', {});
+    await c.waitFor(() => c.errors().some((e) => e.code === 'rateLimited'));
+    expect(s.metrics.counters.rateLimited).toBeGreaterThan(0);
+    const closed = new Promise((r) => c.ws.once('close', r));
+    for (let i = 0; i < 40; i++) c.send('ping', {});
+    await closed;
+    // Invalid messages cost more than valid ones.
+    const d = await TestClient.create(p);
+    d.sendRaw('{bad');
+    d.sendRaw('{bad');
+    d.sendRaw('{bad');
+    d.send('ping', {});
+    await d.waitFor(() => d.errors().some((e) => e.code === 'rateLimited'));
+    expect(s.metrics.counters.messagesRejected).toBeGreaterThanOrEqual(1);
+    await d.close();
+    await s.close();
+  });
+});
+
+describe('observability and draining', () => {
+  it('serves metrics, optionally behind a token', async () => {
+    const s = buildServer({ secureCookies: false, metricsToken: 'sekret' });
+    const p = await s.listen(0);
+    expect((await fetch(`http://127.0.0.1:${p}/metrics`)).status).toBe(401);
+    const res = await fetch(`http://127.0.0.1:${p}/metrics`, {
+      headers: { authorization: 'Bearer sekret' },
+    });
+    const text = await res.text();
+    expect(text).toMatch(/sk_rooms 0/);
+    expect(text).toMatch(/sk_queued_db_writes 0/);
+    expect(text).toMatch(/sk_actions_per_second /);
+    await s.close();
+    const open = buildServer({ secureCookies: false });
+    const q = await open.listen(0);
+    expect((await fetch(`http://127.0.0.1:${q}/metrics`)).status).toBe(200);
+    await open.close();
+  });
+  it('refuses new rooms while draining and resolves once no game is running', async () => {
+    const c = await client();
+    const drained = server.drain();
+    expect(server.registry.draining).toBe(true);
+    expect(await (await fetch(`http://127.0.0.1:${port}/healthz`)).json()).toMatchObject({
+      draining: true,
+    });
+    c.send('createRoom', { name: 'late' });
+    expect((await c.nextError()).code).toBe('serverBusy');
+    await drained; // no active games, so it finishes at once
   });
 });
 

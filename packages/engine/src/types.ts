@@ -117,7 +117,9 @@ export type Action =
   | { t: 'ability'; seat: SeatIdx; payload: AbilityPayload; now: number }
   /** Leave the round summary: deal the next round, or finish the game. */
   | { t: 'advance'; now: number }
-  | { t: 'timeout'; turnId: number; now: number };
+  | { t: 'timeout'; turnId: number; now: number }
+  /** Restart the current phase's clock (after a paused game resumes). Changes `turnId`. */
+  | { t: 'resume'; now: number };
 
 export type AbilityPayload =
   | { ability: 'rosie'; leader: SeatIdx }

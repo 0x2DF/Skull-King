@@ -251,6 +251,30 @@ function timeout(state: GameState, turnId: number, now: number): ReduceResult {
   return { state, events: [] };
 }
 
+/** Give the current phase a fresh deadline. Phases without a clock are left alone. */
+function resume(state: GameState, now: number): ReduceResult {
+  const t = state.config.timeouts;
+  const p = state.phase;
+  let phase = p;
+  switch (p.t) {
+    case 'bidding':
+      phase = { ...p, deadline: now + t.bidMs };
+      break;
+    case 'playing':
+      phase = { ...p, deadline: now + t.playMs };
+      break;
+    case 'cannon':
+    case 'ability':
+    case 'wager':
+    case 'bidAdjust':
+      phase = { ...p, deadline: now + t.abilityMs };
+      break;
+    default:
+      return { state, events: [] };
+  }
+  return { state: { ...state, phase, turnId: state.turnId + 1 }, events: [] };
+}
+
 function reduceInner(state: GameState, action: Action): ReduceResult {
   switch (action.t) {
     case 'start':
@@ -263,6 +287,8 @@ function reduceInner(state: GameState, action: Action): ReduceResult {
       return advance(state, action.now);
     case 'timeout':
       return timeout(state, action.turnId, action.now);
+    case 'resume':
+      return resume(state, action.now);
     case 'cannon':
     case 'wager':
     case 'ability':

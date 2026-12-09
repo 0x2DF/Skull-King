@@ -11,8 +11,12 @@ import {
   type ErrorCode,
   type ServerMessage,
 } from '@skull-king/protocol';
+import type { GameStore } from './db/store.ts';
+import { Metrics } from './metrics.ts';
+import { QueuedPersistence, WriteQueue, silentLog, type Log } from './persistence.ts';
+import { TokenBucket } from './ratelimit.ts';
 import { RoomRegistry } from './registry.ts';
-import { defaultRoomConfig, MAX_ROOM_MEMBERS, type Connection } from './room.ts';
+import { defaultRoomConfig, MAX_ROOM_MEMBERS, type Connection, type RoomLimits } from './room.ts';
 import { SessionStore } from './sessions.ts';
 
 export const SESSION_COOKIE = 'sk_session';
@@ -28,13 +32,31 @@ export interface ServerOptions {
   maxPayload?: number;
   /** A socket whose outbound buffer grows past this is dropped and must resync on reconnect. */
   maxBufferedBytes?: number;
+  /** Database access. Without it everything lives in memory only. */
+  store?: GameStore;
+  log?: Log;
+  /** Per-socket burst size and refill rate (messages per second). */
+  rateLimit?: { burst: number; perSecond: number };
+  limits?: Partial<RoomLimits>;
+  /** How often idle lobbies and finished games are swept. 0 disables the interval. */
+  sweepMs?: number;
+  /** If set, /metrics requires `Authorization: Bearer <token>`. */
+  metricsToken?: string;
+  /** Delay between retries of failed database writes (tests make it tiny). */
+  retryDelay?: (ms: number) => Promise<void>;
 }
 
 export interface SkullKingServer {
   app: FastifyInstance;
   sessions: SessionStore;
   registry: RoomRegistry;
+  metrics: Metrics;
+  queue: WriteQueue;
+  /** Load sessions and unfinished games from the store. Call once before listening. */
+  init(): Promise<void>;
   listen(port: number, host?: string): Promise<number>;
+  /** Stop accepting new rooms; resolves when no game is in progress. */
+  drain(): Promise<void>;
   close(): Promise<void>;
 }
 
@@ -51,15 +73,44 @@ export function buildServer(opts: ServerOptions = {}): SkullKingServer {
   const now = opts.now ?? Date.now;
   const secure = opts.secureCookies ?? true;
   const maxBuffered = opts.maxBufferedBytes ?? 1_000_000;
+  const log = opts.log ?? silentLog;
+  const limit = opts.rateLimit ?? { burst: 30, perSecond: 15 };
+  const metrics = new Metrics(now);
+  const queue = new WriteQueue({
+    log,
+    metrics,
+    ...(opts.retryDelay && { delay: opts.retryDelay }),
+  });
+  const store = opts.store;
+  const persistence = store ? new QueuedPersistence(store, queue) : null;
+
   const app = Fastify({ logger: false });
-  const sessions = new SessionStore({ now });
+  const sessions = new SessionStore({
+    now,
+    ...(store && {
+      backend: {
+        save: (row) => void queue.submit('sessions', 'session', () => store.saveSession(row)),
+      },
+    }),
+  });
   const registry = new RoomRegistry({
     now,
+    metrics,
+    log,
+    persist: persistence,
     ...(opts.roundEndMs !== undefined && { roundEndMs: opts.roundEndMs }),
+    ...(opts.limits && { limits: opts.limits }),
   });
   const wss = new WebSocketServer({ noServer: true, maxPayload: opts.maxPayload ?? 16 * 1024 });
   /** At most one live socket per session: a second tab replaces the first. */
   const live = new Map<string, Connection>();
+  let sweepTimer: ReturnType<typeof setInterval> | undefined;
+
+  metrics.gauges.rooms = () => registry.size;
+  metrics.gauges.sockets = () => live.size;
+  metrics.gauges.active_games = () => registry.activeGames;
+  metrics.gauges.queued_db_writes = () => queue.pending;
+  metrics.gauges.draining = () => (registry.draining ? 1 : 0);
 
   const cookie = (token: string) =>
     `${SESSION_COOKIE}=${token}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${30 * 24 * 3600}${secure ? '; Secure' : ''}`;
@@ -71,7 +122,20 @@ export function buildServer(opts: ServerOptions = {}): SkullKingServer {
     return { playerId: issued.session.id };
   });
 
-  app.get('/healthz', async () => ({ ok: true, rooms: registry.size, sockets: live.size }));
+  app.get('/healthz', async () => ({
+    ok: true,
+    rooms: registry.size,
+    sockets: live.size,
+    activeGames: registry.activeGames,
+    draining: registry.draining,
+  }));
+
+  app.get('/metrics', async (req, reply) => {
+    if (opts.metricsToken && req.headers.authorization !== `Bearer ${opts.metricsToken}`) {
+      return reply.code(401).send('unauthorized');
+    }
+    return reply.type('text/plain; version=0.0.4').send(metrics.render());
+  });
 
   const originAllowed = (req: IncomingMessage): boolean => {
     const origin = req.headers.origin;
@@ -117,9 +181,21 @@ export function buildServer(opts: ServerOptions = {}): SkullKingServer {
     if (room) void room.enqueue(() => room.attach(sessionId, conn));
     else conn.send(snapshotMsg(0, null)); // tells a reconnecting client it has no room
 
+    const bucket = new TokenBucket(limit.burst, limit.perSecond, now);
+    let violations = 0;
     ws.on('message', (data, isBinary) => {
+      if (!bucket.take()) {
+        metrics.inc('rateLimited');
+        if (++violations > 20) return ws.close(4008, 'rate limit'); // persistent flooding
+        return conn.send(errorMsg('rateLimited', 'slow down'));
+      }
       const msg = isBinary ? null : parseClientMessage(data.toString());
-      if (!msg) return conn.send(errorMsg('badMessage', 'invalid message'));
+      if (!msg) {
+        // Invalid messages cost extra so garbage floods hit the limit sooner.
+        bucket.take(4);
+        metrics.inc('messagesRejected');
+        return conn.send(errorMsg('badMessage', 'invalid message'));
+      }
       void dispatch(sessionId, conn, msg);
     });
     ws.on('close', () => {
@@ -136,6 +212,8 @@ export function buildServer(opts: ServerOptions = {}): SkullKingServer {
       case 'ping':
         return conn.send(pongMsg(now(), msg.payload.clientTime));
       case 'createRoom': {
+        if (registry.draining)
+          return err('serverBusy', 'the server is restarting; try again shortly');
         if (registry.roomOf(sessionId))
           return err('alreadyInRoom', 'leave your current room first');
         const room = registry.create(sessionId, msg.payload.config ?? defaultRoomConfig());
@@ -175,16 +253,45 @@ export function buildServer(opts: ServerOptions = {}): SkullKingServer {
     app,
     sessions,
     registry,
+    metrics,
+    queue,
+    async init() {
+      if (store) {
+        const rows = await store.loadSessions();
+        sessions.restore(rows);
+        for (const u of await store.loadUnfinished()) {
+          const room = await registry.restore(u);
+          if (room) log.info({ roomId: room.code, gameId: u.game.id }, 'recovered game');
+        }
+        log.info({ sessions: rows.length, games: registry.size }, 'state recovered');
+      }
+      const every = opts.sweepMs ?? 60_000;
+      if (every > 0) {
+        sweepTimer = setInterval(() => {
+          sessions.sweep();
+          void registry.sweep();
+        }, every);
+        sweepTimer.unref?.();
+      }
+    },
     async listen(port, host = '127.0.0.1') {
       await app.listen({ port, host });
       const addr = app.server.address();
       return typeof addr === 'object' && addr ? addr.port : port;
     },
+    async drain() {
+      registry.draining = true;
+      log.info({ activeGames: registry.activeGames }, 'draining');
+      while (registry.activeGames > 0) await new Promise((r) => setTimeout(r, 500));
+    },
     async close() {
-      for (const room of registry.all()) room.close();
+      clearInterval(sweepTimer);
+      // Rooms are disposed, not closed: running games stay resumable from the database.
+      for (const room of registry.all()) room.dispose();
       for (const c of live.values()) c.close();
       wss.close();
       await app.close();
+      await queue.idle();
     },
   };
 }

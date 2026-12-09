@@ -490,3 +490,18 @@ table.scores tr.miss td:nth-child(6) {
   background: var(--panel);
   border-radius: 8px;
 }
+
+.banner.pause {
+  background: #7a5c14;
+  position: static;
+}
+.mutes {
+  padding: 4px 8px;
+  font-size: 0.8rem;
+}
+.mutes button {
+  margin: 2px 4px 2px 0;
+}
+.chat {
+  grid-template-rows: auto 1fr auto;
+}

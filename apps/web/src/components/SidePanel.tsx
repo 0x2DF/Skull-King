@@ -7,6 +7,8 @@ export function Chat() {
   const chat = useStore((s) => s.chat);
   const send = useStore((s) => s.send);
   const me = useStore((s) => s.view?.you.id);
+  const members = useStore((s) => s.view?.members);
+  const muted = useStore((s) => s.view?.you.muted ?? []);
   const [text, setText] = useState('');
   const end = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -14,6 +16,21 @@ export function Chat() {
   }, [chat.length]);
   return (
     <div className="chat">
+      <details className="mutes">
+        <summary>Mute players</summary>
+        {members
+          ?.filter((m) => m.id !== me)
+          .map((m) => (
+            <button
+              key={m.id}
+              className="btn small ghost"
+              aria-pressed={muted.includes(m.id)}
+              onClick={() => send('mute', { playerId: m.id, muted: !muted.includes(m.id) })}
+            >
+              {muted.includes(m.id) ? 'Unmute' : 'Mute'} {m.name}
+            </button>
+          ))}
+      </details>
       <div className="lines" aria-live="polite">
         {chat.map((c, i) => (
           // Rendered as text only: never as HTML.
