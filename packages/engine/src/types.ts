@@ -66,7 +66,7 @@ export interface Trick {
 }
 
 export interface BonusItem {
-  kind: 'fourteen' | 'mermaidByPirate' | 'pirateBySkullKing' | 'skullKingByMermaid';
+  kind: 'fourteen' | 'mermaidByPirate' | 'pirateBySkullKing' | 'skullKingByMermaid' | 'loot';
   points: number;
   trick: number;
 }
@@ -76,7 +76,9 @@ export interface RoundSeatResult {
   won: number;
   base: number;
   bonus: number;
-  /** base + bonus; bonus is 0 unless the bid was made. */
+  /** Rascal of Roat�n wager: +amount on an exact bid, -amount otherwise. */
+  wager: number;
+  /** base + bonus + wager; classic bonus is 0 unless the bid was made. */
   total: number;
   bonuses: BonusItem[];
 }
@@ -100,6 +102,10 @@ export interface GameState {
   undealt: CardId[];
   bids: (number | null)[]; // by seat
   wagers: (0 | 10 | 20)[]; // by seat
+  /** Cannon phase: who has chosen a load (loads stay hidden until everyone has). */
+  loaded: boolean[];
+  /** Bendt: the cards drawn from the undealt pile while his ability is open. */
+  drawn: CardId[];
   tricks: Trick[]; // tricks of the current round, the in-progress one last
   history: RoundResult[];
   scores: number[]; // running totals by seat
@@ -136,6 +142,17 @@ export type GameEvent =
   | { e: 'bidsRevealed'; bids: number[]; to?: undefined }
   | { e: 'cardPlayed'; seat: SeatIdx; card: CardId; as?: 'pirate' | 'escape'; to?: undefined }
   | { e: 'trickWon'; trick: number; winner: SeatIdx | null; to?: undefined }
+  | { e: 'loadChosen'; seat: SeatIdx; to?: undefined }
+  | { e: 'loadsRevealed'; loads: Load[]; to?: undefined }
+  | { e: 'leaderChosen'; by: SeatIdx; leader: SeatIdx; to?: undefined }
+  /** Bendt's draw, private to him. */
+  | { e: 'cardsDrawn'; seat: SeatIdx; cards: CardId[]; to: SeatIdx }
+  /** Bendt's discard; the cards are private, everyone else just sees the pile size is unchanged. */
+  | { e: 'cardsDiscarded'; seat: SeatIdx; cards: CardId[]; to: SeatIdx }
+  /** Juanita's look at the undealt cards, private to her. */
+  | { e: 'undealtSeen'; seat: SeatIdx; cards: CardId[]; to: SeatIdx }
+  | { e: 'wagerPlaced'; seat: SeatIdx; amount: 0 | 10 | 20; to?: undefined }
+  | { e: 'bidAdjusted'; seat: SeatIdx; bid: number; to?: undefined }
   | { e: 'roundScored'; result: RoundResult; to?: undefined }
   | { e: 'gameOver'; scores: number[]; ranks: number[]; to?: undefined }
   /** Emitted last whenever the phase or whose turn it is changes, so clients need no rules logic. */
@@ -152,6 +169,8 @@ export interface RuleError {
     | 'illegalCard'
     | 'tigressChoiceRequired'
     | 'invalidConfig'
+    | 'invalidAbility'
+    | 'alreadyChosen'
     | 'unsupported';
   message: string;
 }

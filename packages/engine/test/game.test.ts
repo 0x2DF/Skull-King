@@ -55,12 +55,16 @@ describe('deck and config', () => {
     expect(validateConfig({ ...defaultConfig(8), handSizes: [9] }, 8)?.code).toBe('invalidConfig');
     expect(validateConfig(defaultConfig(), 4)).toBeNull();
   });
-  it('flags special cards as unsupported until M5', () => {
-    const c = { ...defaultConfig(), pirateAbilities: true };
-    expect(validateConfig(c, 4)?.code).toBe('unsupported');
-    const seats = [0, 1, 2].map((i) => ({ id: `${i}`, name: `${i}` }));
-    const g = createGame(c, seats, 's');
-    expect(isError(g)).toBe(true);
+  it('accepts the full card set and rejects Cannonball without Rascal scoring', () => {
+    const all = {
+      ...defaultConfig(),
+      cards: { tigress: true, loot: true, kraken: true, whale: true },
+      pirateAbilities: true,
+      scoring: 'rascal' as const,
+      cannon: true,
+    };
+    expect(validateConfig(all, 4)).toBeNull();
+    expect(validateConfig({ ...all, scoring: 'classic' }, 4)?.code).toBe('invalidConfig');
   });
 });
 
@@ -297,8 +301,8 @@ describe('resume', () => {
   });
 });
 
-describe('special actions are not available yet', () => {
-  it.each(['cannon', 'wager', 'ability'] as const)('%s is unsupported', (t) => {
+describe('special actions outside their phase', () => {
+  it.each(['cannon', 'wager', 'ability'] as const)('%s is rejected during bidding', (t) => {
     const a = {
       t,
       seat: 0,
@@ -307,7 +311,7 @@ describe('special actions are not available yet', () => {
       amount: 0,
       payload: { ability: 'juanita' },
     } as Action;
-    expect(errOf(started(), a)).toBe('unsupported');
+    expect(errOf(started(), a)).toBe('wrongPhase');
   });
 });
 

@@ -3,6 +3,7 @@ import { legalPlaysFor } from './trick.ts';
 import type {
   CardId,
   GameConfig,
+  Load,
   Phase,
   RoundResult,
   Seat,
@@ -28,6 +29,15 @@ export interface GameView {
   /** Bids are null until everyone has bid, except your own. */
   bids: (number | null)[];
   hasBid: boolean[];
+  /** Rascal wagers placed so far this round (public). */
+  wagers: (0 | 10 | 20)[];
+  /** Cannonball/Grapeshot choices, hidden from everyone (you included) until all have chosen. */
+  loads: (Load | null)[];
+  hasLoaded: boolean[];
+  /** The undealt cards, for Juanita while her ability is open; otherwise null. */
+  peek: CardId[] | null;
+  /** The cards Bendt drew while his ability is open (also in `hand`); otherwise empty. */
+  drawn: CardId[];
   tricks: Trick[];
   /** Cards you may play right now (derived with the shared rules). */
   legal: CardId[];
@@ -52,9 +62,34 @@ export function viewFor(state: GameState, viewer: SeatIdx | 'spectator'): GameVi
     scores: state.scores,
     history: state.history,
     hand: [...mine],
-    handCounts: state.hands.map((h) => h.length),
+    // Bendt's two drawn cards are not announced: others keep seeing his hand size unchanged.
+    handCounts: state.hands.map((h, i) =>
+      state.phase.t === 'ability' &&
+      state.phase.ability === 'bendt' &&
+      state.phase.actor === i &&
+      viewer !== i
+        ? h.length - state.drawn.length
+        : h.length,
+    ),
     bids: state.bids.map((b, i) => (allBid || i === viewer ? b : null)),
     hasBid: state.bids.map((b) => b !== null),
+    wagers: state.wagers,
+    loads: state.loads.map((l, i) => (state.loaded[i] && state.phase.t !== 'cannon' ? l : null)),
+    hasLoaded: state.loaded,
+    peek:
+      viewer !== 'spectator' &&
+      state.phase.t === 'ability' &&
+      state.phase.ability === 'juanita' &&
+      state.phase.actor === viewer
+        ? state.undealt
+        : null,
+    drawn:
+      viewer !== 'spectator' &&
+      state.phase.t === 'ability' &&
+      state.phase.ability === 'bendt' &&
+      state.phase.actor === viewer
+        ? state.drawn
+        : [],
     tricks: state.tricks,
     legal: myTurn ? legalPlaysFor(mine, trick && !trick.done ? trick.plays : []) : [],
     ranks: state.phase.t === 'gameOver' ? ranks(state.scores) : null,

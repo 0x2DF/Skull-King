@@ -2,15 +2,19 @@ import { buildDeck, cardKind } from './cards.ts';
 import { validateConfig } from './config.ts';
 import { nextInt, seedToState, shuffle } from './rng.ts';
 import { ranks, scoreRound } from './scoring.ts';
-import { legalPlaysFor, trickWinner } from './trick.ts';
+import { legalPlaysFor, trickOutcome } from './trick.ts';
 import type {
+  AbilityPayload,
   Action,
   CardId,
   GameConfig,
   GameEvent,
   GameState,
+  Load,
+  PirateName,
   ReduceResult,
   RuleError,
+  PlayedCard,
   Seat,
   SeatIdx,
   Trick,
@@ -36,6 +40,8 @@ export function createGame(config: GameConfig, seats: Seat[], seed: string): Gam
     undealt: [],
     bids: Array(n).fill(null),
     wagers: Array(n).fill(0),
+    loaded: Array(n).fill(false),
+    drawn: [],
     tricks: [],
     history: [],
     scores: Array(n).fill(0),
@@ -77,6 +83,8 @@ function dealRound(state: GameState, now: number, events: GameEvent[]): GameStat
     bids: Array(n).fill(null),
     wagers: Array(n).fill(0),
     loads: Array(n).fill('grapeshot'),
+    loaded: Array(n).fill(false),
+    drawn: [],
     tricks: [],
     phase: { t: 'bidding', deadline: now + state.config.timeouts.bidMs },
     turnId: state.turnId + 1,
@@ -101,17 +109,47 @@ function placeBid(state: GameState, seat: SeatIdx, n: number, now: number): Redu
     return { state: { ...state, bids }, events };
   }
   events.push({ e: 'bidsRevealed', bids: bids as number[] });
+  const revealed = { ...state, bids };
+  if (state.config.scoring === 'rascal' && state.config.cannon) {
+    return {
+      state: {
+        ...revealed,
+        phase: { t: 'cannon', deadline: now + state.config.timeouts.abilityMs },
+        turnId: state.turnId + 1,
+      },
+      events,
+    };
+  }
+  return { state: beginPlay(revealed, now), events };
+}
+
+/** Open the first trick of a round, led by the player to the dealer's left. */
+function beginPlay(state: GameState, now: number): GameState {
   const leader = left(state, state.dealer);
   return {
-    state: {
-      ...state,
-      bids,
-      tricks: [{ leader, plays: [], done: false, winner: null }],
-      phase: { t: 'playing', turn: leader, deadline: now + state.config.timeouts.playMs },
-      turnId: state.turnId + 1,
-    },
-    events,
+    ...state,
+    tricks: [{ leader, plays: [], done: false, winner: null }],
+    phase: { t: 'playing', turn: leader, deadline: now + state.config.timeouts.playMs },
+    turnId: state.turnId + 1,
   };
+}
+
+function chooseLoad(state: GameState, seat: SeatIdx, load: Load, now: number): ReduceResult {
+  if (state.phase.t !== 'cannon') return err('wrongPhase', 'not the cannon phase');
+  if (!Number.isInteger(seat) || seat < 0 || seat >= state.seats.length) {
+    return err('badSeat', 'no such seat');
+  }
+  if (load !== 'cannonball' && load !== 'grapeshot') return err('invalidAbility', 'unknown load');
+  if (state.loaded[seat]) return err('alreadyChosen', 'load already chosen');
+  const loads = state.loads.slice();
+  loads[seat] = load;
+  const loaded = state.loaded.slice();
+  loaded[seat] = true;
+  const events: GameEvent[] = [{ e: 'loadChosen', seat }];
+  const next = { ...state, loads, loaded };
+  if (loaded.some((l) => !l)) return { state: next, events };
+  events.push({ e: 'loadsRevealed', loads });
+  return { state: beginPlay(next, now), events };
 }
 
 function playCard(
@@ -161,39 +199,177 @@ function playCard(
     };
   }
 
-  const winner = trickWinner(plays);
+  const outcome = trickOutcome(plays, n);
+  const winner = outcome.winner === null ? null : (plays[outcome.winner] as PlayedCard).seat;
   tricks[idx] = { ...current, plays, done: true, winner };
   events.push({ e: 'trickWon', trick: idx, winner });
   const handSize = state.config.handSizes[state.round] as number;
 
-  if (tricks.length < handSize) {
-    const leader = winner ?? left(state, seat);
-    tricks.push({ leader, plays: [], done: false, winner: null });
+  if (tricks.length >= handSize) {
+    // Final trick of the round: score it. No pirate ability on the final trick.
+    const result = scoreRound(state.round, handSize, state.bids as number[], tricks, {
+      scoring: state.config.scoring,
+      loads: state.loads,
+      wagers: state.wagers,
+    });
+    events.push({ e: 'roundScored', result });
     return {
       state: {
         ...state,
         hands,
         tricks,
-        phase: { t: 'playing', turn: leader, deadline: now + state.config.timeouts.playMs },
+        history: [...state.history, result],
+        scores: state.scores.map((sc, i) => sc + (result.seats[i] as { total: number }).total),
+        phase: { t: 'roundEnd' },
         turnId: state.turnId + 1,
       },
       events,
     };
   }
 
-  const result = scoreRound(state.round, handSize, state.bids as number[], tricks);
-  events.push({ e: 'roundScored', result });
+  const after: GameState = { ...state, hands, tricks };
+  const winnerCard =
+    outcome.winner === null ? null : cardKind((plays[outcome.winner] as PlayedCard).card);
+  if (state.config.pirateAbilities && winner !== null && winnerCard?.kind === 'pirate') {
+    const opened = openAbility(after, winnerCard.name, winner, now, events);
+    if (opened) return { state: opened, events };
+  }
+  return { state: nextTrick(after, outcome.nextLeader ?? (winner as SeatIdx), now), events };
+}
+
+/** Open the next trick under `leader`. */
+function nextTrick(state: GameState, leader: SeatIdx, now: number): GameState {
   return {
-    state: {
-      ...state,
-      hands,
-      tricks,
-      history: [...state.history, result],
-      scores: state.scores.map((s, i) => s + (result.seats[i] as { total: number }).total),
-      phase: { t: 'roundEnd' },
-      turnId: state.turnId + 1,
-    },
-    events,
+    ...state,
+    tricks: [...state.tricks, { leader, plays: [], done: false, winner: null }],
+    phase: { t: 'playing', turn: leader, deadline: now + state.config.timeouts.playMs },
+    turnId: state.turnId + 1,
+  };
+}
+
+/**
+ * The pirate won the trick: open its ability phase. Returns null when there is nothing to do
+ * (Bendt or Juanita with too few undealt cards), in which case play simply continues.
+ */
+function openAbility(
+  state: GameState,
+  pirate: PirateName,
+  actor: SeatIdx,
+  now: number,
+  events: GameEvent[],
+): GameState | null {
+  const deadline = now + state.config.timeouts.abilityMs;
+  const turnId = state.turnId + 1;
+  switch (pirate) {
+    case 'rosie':
+      return { ...state, phase: { t: 'ability', ability: 'rosie', actor, deadline }, turnId };
+    case 'rascal':
+      return { ...state, phase: { t: 'wager', actor, deadline }, turnId };
+    case 'harry':
+      return { ...state, phase: { t: 'bidAdjust', actor, deadline }, turnId };
+    case 'juanita':
+      if (state.undealt.length === 0) return null;
+      events.push({ e: 'undealtSeen', seat: actor, cards: state.undealt, to: actor });
+      return { ...state, phase: { t: 'ability', ability: 'juanita', actor, deadline }, turnId };
+    case 'bendt': {
+      if (state.undealt.length < 2) return null;
+      // Draw exactly two cards at random from the undealt pile, once.
+      let rng = state.rngState;
+      const pile = state.undealt.slice();
+      const drawn: CardId[] = [];
+      for (let k = 0; k < 2; k++) {
+        let i: number;
+        [i, rng] = nextInt(rng, pile.length);
+        drawn.push(...pile.splice(i, 1));
+      }
+      drawn.sort((a, b) => a - b);
+      const hands = state.hands.slice();
+      hands[actor] = [...(hands[actor] as CardId[]), ...drawn].sort((a, b) => a - b);
+      events.push({ e: 'cardsDrawn', seat: actor, cards: drawn, to: actor });
+      return {
+        ...state,
+        rngState: rng,
+        hands,
+        undealt: pile,
+        drawn,
+        phase: { t: 'ability', ability: 'bendt', actor, deadline },
+        turnId,
+      };
+    }
+  }
+}
+
+/** Close an ability phase: the next trick is led by the trick's winner unless Rosie says otherwise. */
+function closeAbility(state: GameState, now: number, leader?: SeatIdx): GameState {
+  const last = state.tricks[state.tricks.length - 1] as Trick;
+  return nextTrick({ ...state, drawn: [] }, leader ?? (last.winner as SeatIdx), now);
+}
+
+function useAbility(
+  state: GameState,
+  seat: SeatIdx,
+  payload: AbilityPayload,
+  now: number,
+): ReduceResult {
+  const p = state.phase;
+  if (p.t !== 'ability' && p.t !== 'bidAdjust') return err('wrongPhase', 'no ability to use');
+  if (p.actor !== seat) return err('notYourTurn', 'it is not your ability');
+  const wrong = () => err('invalidAbility', 'that is not the ability in play');
+  if (p.t === 'bidAdjust') {
+    if (payload.ability !== 'harry') return wrong();
+    const handSize = state.config.handSizes[state.round] as number;
+    const bid = (state.bids[seat] as number) + payload.delta;
+    if (![-1, 0, 1].includes(payload.delta) || bid < 0 || bid > handSize) {
+      return err('invalidBid', `bid must stay between 0 and ${handSize}`);
+    }
+    const bids = state.bids.slice();
+    bids[seat] = bid;
+    const events: GameEvent[] = payload.delta === 0 ? [] : [{ e: 'bidAdjusted', seat, bid }];
+    return { state: closeAbility({ ...state, bids }, now), events };
+  }
+  if (payload.ability !== p.ability) return wrong();
+  switch (payload.ability) {
+    case 'rosie': {
+      const leader = payload.leader;
+      if (!Number.isInteger(leader) || leader < 0 || leader >= state.seats.length) {
+        return err('badSeat', 'no such seat');
+      }
+      return {
+        state: closeAbility(state, now, leader),
+        events: [{ e: 'leaderChosen', by: seat, leader }],
+      };
+    }
+    case 'juanita':
+      return { state: closeAbility(state, now), events: [] };
+    case 'bendt': {
+      const [a, b] = payload.discard;
+      const hand = state.hands[seat] as CardId[];
+      if (a === b || !hand.includes(a) || !hand.includes(b)) {
+        return err('cardNotInHand', 'discard two different cards from your hand');
+      }
+      const hands = state.hands.slice();
+      hands[seat] = hand.filter((c) => c !== a && c !== b);
+      const undealt = [...state.undealt, a, b].sort((x, y) => x - y);
+      return {
+        state: closeAbility({ ...state, hands, undealt }, now),
+        events: [{ e: 'cardsDiscarded', seat, cards: [a, b], to: seat }],
+      };
+    }
+  }
+}
+
+function placeWager(state: GameState, seat: SeatIdx, amount: number, now: number): ReduceResult {
+  const p = state.phase;
+  if (p.t !== 'wager') return err('wrongPhase', 'no wager to place');
+  if (p.actor !== seat) return err('notYourTurn', 'it is not your wager');
+  if (amount !== 0 && amount !== 10 && amount !== 20) {
+    return err('invalidAbility', 'wager 0, 10 or 20 points');
+  }
+  const wagers = state.wagers.slice();
+  wagers[seat] = amount;
+  return {
+    state: closeAbility({ ...state, wagers }, now),
+    events: [{ e: 'wagerPlaced', seat, amount }],
   };
 }
 
@@ -236,6 +412,36 @@ function timeout(state: GameState, turnId: number, now: number): ReduceResult {
       events.push(...r.events);
     }
     return { state: cur, events };
+  }
+  const p = state.phase;
+  if (p.t === 'cannon') {
+    let cur: GameState = state;
+    const events: GameEvent[] = [];
+    for (let seat = 0; seat < state.seats.length; seat++) {
+      if (cur.loaded[seat]) continue;
+      const r = chooseLoad(cur, seat, 'grapeshot', now);
+      if ('error' in r) return r;
+      cur = r.state;
+      events.push(...r.events);
+    }
+    return { state: cur, events };
+  }
+  if (p.t === 'wager') return placeWager(state, p.actor, 0, now);
+  if (p.t === 'bidAdjust') {
+    return useAbility(state, p.actor, { ability: 'harry', delta: 0 }, now);
+  }
+  if (p.t === 'ability') {
+    // Defaults: Rosie leaves the normal leader, Juanita closes, Bendt discards what he drew.
+    const payload: AbilityPayload =
+      p.ability === 'bendt'
+        ? { ability: 'bendt', discard: state.drawn as [CardId, CardId] }
+        : p.ability === 'rosie'
+          ? {
+              ability: 'rosie',
+              leader: (state.tricks[state.tricks.length - 1] as Trick).winner as SeatIdx,
+            }
+          : { ability: 'juanita' };
+    return useAbility(state, p.actor, payload, now);
   }
   if (state.phase.t === 'playing') {
     const seat = state.phase.turn;
@@ -290,9 +496,11 @@ function reduceInner(state: GameState, action: Action): ReduceResult {
     case 'resume':
       return resume(state, action.now);
     case 'cannon':
+      return chooseLoad(state, action.seat, action.load, action.now);
     case 'wager':
+      return placeWager(state, action.seat, action.amount, action.now);
     case 'ability':
-      return err('unsupported', `${action.t} arrives with the special cards (M5)`);
+      return useAbility(state, action.seat, action.payload, action.now);
   }
 }
 

@@ -299,6 +299,8 @@ bot move ───┘
 | **M7** | Polish | Stats and replays from the action log, mobile layout, accessibility, sound, art |
 | **M8** | Deploy | Deploy, monitoring, backups |
 
+**M5 rulings** (where the rulebook is silent): Bendt draws two random undealt cards, and the ability is skipped when fewer than two are undealt (likewise Juanita when none are). A Loot alliance needs both players to hit their bid exactly, in Rascal scoring too, and its +20 then scales like any bonus. A Rascal-pirate wager is won or lost on an exact bid under either scoring mode. Cannonball/Grapeshot choices stay hidden from everyone, their owner included, until all have chosen. Hand-size presets are `HAND_SIZE_PRESETS` in the engine (Whirlpool is read as two rounds each of 9, 7, 5, 3, 1).
+
 ---
 
 ## 10. What we reuse from the reference projects

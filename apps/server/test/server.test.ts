@@ -207,10 +207,10 @@ describe('rooms', () => {
     host.send('kick', { playerId: 'nobody' });
     expect((await host.nextError(1)).code).toBe('notInRoom');
   });
-  it('rejects unsupported settings until the special cards exist', async () => {
+  it('rejects Cannonball without Rascal scoring', async () => {
     const { cs } = await lobby(3);
-    cs[0]!.send('setConfig', { config: { ...shortGame, pirateAbilities: true } as never });
-    expect((await cs[0]!.nextError()).code).toBe('unsupported');
+    cs[0]!.send('setConfig', { config: { ...shortGame, cannon: true } as never });
+    expect((await cs[0]!.nextError()).code).toBe('invalidConfig');
   });
   it('the host can kick a lobby member', async () => {
     const { cs } = await lobby(3);

@@ -10,6 +10,21 @@ export function defaultHandSizes(players: number): number[] {
   return Array.from({ length: 10 }, (_, i) => Math.min(i + 1, cap));
 }
 
+const repeat = (counts: number[], times: number): number[] =>
+  counts.flatMap((c) => Array<number>(times).fill(c));
+
+/** Variable card counts from the rulebook (p.27). */
+export const HAND_SIZE_PRESETS = {
+  evenKeeled: repeat([2, 4, 6, 8, 10], 2),
+  skipToTheBrawl: [6, 7, 8, 9, 10],
+  swiftNSaltySkirmish: Array<number>(5).fill(5),
+  broadsideBarrage: Array<number>(10).fill(10),
+  whirlpool: repeat([9, 7, 5, 3, 1], 2),
+  pastYourBedtime: [1],
+} satisfies Record<string, readonly number[]>;
+
+export type HandSizePreset = keyof typeof HAND_SIZE_PRESETS;
+
 export function defaultConfig(players = 4): GameConfig {
   return {
     handSizes: defaultHandSizes(players),
@@ -34,20 +49,8 @@ export function validateConfig(config: GameConfig, players: number): RuleError |
     if (h * players > deck)
       return bad(`${h} cards x ${players} players exceeds the deck (${deck})`);
   }
-  // Optional cards and rules arrive with milestone M5; the shape is already complete.
-  if (
-    config.cards.tigress ||
-    config.cards.loot ||
-    config.cards.kraken ||
-    config.cards.whale ||
-    config.pirateAbilities ||
-    config.cannon ||
-    config.scoring !== 'classic'
-  ) {
-    return {
-      code: 'unsupported',
-      message: 'special cards and Rascal scoring are not implemented yet',
-    };
+  if (config.cannon && config.scoring !== 'rascal') {
+    return bad('Cannonball/Grapeshot needs Rascal scoring');
   }
   return null;
 }

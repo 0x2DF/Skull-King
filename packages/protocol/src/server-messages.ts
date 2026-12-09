@@ -12,6 +12,8 @@ export type ErrorCode =
   | 'illegalCard'
   | 'tigressChoiceRequired'
   | 'invalidConfig'
+  | 'invalidAbility'
+  | 'alreadyChosen'
   | 'unsupported'
   // Room and transport errors
   | 'badMessage'

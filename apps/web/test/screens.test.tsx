@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { GameView } from '@skull-king/engine';
 import type { RoomView } from '@skull-king/protocol';
+import { AbilityPanel } from '../src/components/Ability.tsx';
 import { Final } from '../src/components/Final.tsx';
 import { Home } from '../src/components/Home.tsx';
 import { Lobby } from '../src/components/Lobby.tsx';
@@ -21,9 +22,9 @@ const result = (round: number) => ({
   round,
   handSize: 1,
   seats: [
-    { bid: 1, won: 1, base: 20, bonus: 0, total: 20, bonuses: [] },
-    { bid: 0, won: 1, base: -10, bonus: 0, total: -10, bonuses: [] },
-    { bid: 0, won: 0, base: 10, bonus: 0, total: 10, bonuses: [] },
+    { bid: 1, won: 1, base: 20, bonus: 0, wager: 0, total: 20, bonuses: [] },
+    { bid: 0, won: 1, base: -10, bonus: 0, wager: 0, total: -10, bonuses: [] },
+    { bid: 0, won: 0, base: 10, bonus: 0, wager: 0, total: 10, bonuses: [] },
   ],
 });
 const game = (over: Partial<GameView> = {}): GameView => ({
@@ -44,6 +45,11 @@ const game = (over: Partial<GameView> = {}): GameView => ({
   handCounts: [0, 0, 0],
   bids: [1, 0, 0],
   hasBid: [true, true, true],
+  wagers: [0, 0, 0],
+  loads: [null, null, null],
+  hasLoaded: [false, false, false],
+  peek: null,
+  drawn: [],
   tricks: [],
   legal: [],
   ranks: [1, 3, 2],
@@ -207,5 +213,93 @@ describe('Table', () => {
     render(<Table />);
     fireEvent.click(screen.getByLabelText('Chest 1'));
     expect(sent).toEqual([]);
+  });
+});
+
+describe('Lobby: special cards and rules', () => {
+  it('toggles cards, abilities and scoring, and picks a preset', () => {
+    useStore.setState({ view: room() });
+    render(<Lobby />);
+    fireEvent.click(screen.getByLabelText('Loot'));
+    expect(sent[0]).toEqual([
+      'setConfig',
+      { config: { ...config, cards: { ...config.cards, loot: true } } },
+    ]);
+    fireEvent.click(screen.getByLabelText('Pirate abilities'));
+    expect(sent[1]).toEqual(['setConfig', { config: { ...config, pirateAbilities: true } }]);
+    expect((screen.getByLabelText(/Cannonball/) as HTMLInputElement).disabled).toBe(true);
+    fireEvent.change(screen.getByDisplayValue('Classic'), { target: { value: 'rascal' } });
+    expect(sent[2]).toEqual(['setConfig', { config: { ...config, scoring: 'rascal' } }]);
+    fireEvent.change(screen.getByLabelText('Rounds'), { target: { value: 'whirlpool' } });
+    expect(sent[3]).toEqual([
+      'setConfig',
+      { config: { ...config, handSizes: [9, 9, 7, 7, 5, 5, 3, 3, 1, 1] } },
+    ]);
+  });
+  it('lets only the host change them', () => {
+    useStore.setState({ view: room({ you: { id: 'b', seat: 1, muted: [] } }) });
+    render(<Lobby />);
+    expect((screen.getByLabelText('Loot') as HTMLInputElement).disabled).toBe(true);
+  });
+});
+
+describe('ability and cannon prompts', () => {
+  const at = (phase: GameView['phase'], over: Partial<GameView> = {}) =>
+    useStore.setState({
+      view: room({ status: 'playing', game: game({ phase, handCounts: [2, 2, 2], ...over }) }),
+    });
+
+  it('asks every player for a load, then waits', () => {
+    at({ t: 'cannon', deadline: 0 });
+    const { unmount } = render(<AbilityPanel g={useStore.getState().view!.game!} />);
+    fireEvent.click(screen.getByText('Cannonball'));
+    expect(sent[0]).toEqual(['cannon', { load: 'cannonball' }]);
+    unmount();
+    at({ t: 'cannon', deadline: 0 }, { hasLoaded: [true, false, false] });
+    render(<AbilityPanel g={useStore.getState().view!.game!} />);
+    expect(screen.getByText(/Waiting for Bob, Cy/)).toBeTruthy();
+  });
+  it('sends a Rascal wager', () => {
+    at({ t: 'wager', actor: 0, deadline: 0 });
+    render(<AbilityPanel g={useStore.getState().view!.game!} />);
+    fireEvent.click(screen.getByText('20'));
+    expect(sent[0]).toEqual(['wager', { amount: 20 }]);
+  });
+  it("keeps Harry's change within the bid range", () => {
+    at({ t: 'bidAdjust', actor: 0, deadline: 0 }, { bids: [0, 1, 1] });
+    render(<AbilityPanel g={useStore.getState().view!.game!} />);
+    expect((screen.getByText('−1') as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(screen.getByText('+1'));
+    expect(sent[0]).toEqual(['ability', { payload: { ability: 'harry', delta: 1 } }]);
+  });
+  it('lets Rosie choose the leader, and only the actor sees a prompt', () => {
+    at({ t: 'ability', ability: 'rosie', actor: 0, deadline: 0 });
+    const { unmount } = render(<AbilityPanel g={useStore.getState().view!.game!} />);
+    fireEvent.click(screen.getByText('Cy'));
+    expect(sent[0]).toEqual(['ability', { payload: { ability: 'rosie', leader: 2 } }]);
+    unmount();
+    at({ t: 'ability', ability: 'rosie', actor: 1, deadline: 0 });
+    render(<AbilityPanel g={useStore.getState().view!.game!} />);
+    expect(screen.getByText(/Bob is using a pirate ability/)).toBeTruthy();
+  });
+  it('Bendt discards exactly two chosen cards; Juanita sees the undealt cards', () => {
+    at(
+      { t: 'ability', ability: 'bendt', actor: 0, deadline: 0 },
+      { hand: [1, 2, 3, 4], drawn: [3, 4] },
+    );
+    const { unmount } = render(<AbilityPanel g={useStore.getState().view!.game!} />);
+    const discard = screen.getByText('Discard') as HTMLButtonElement;
+    expect(discard.disabled).toBe(true);
+    const cards = screen.getAllByRole('button').filter((b) => b.className.includes('card'));
+    fireEvent.click(cards[0] as HTMLElement);
+    fireEvent.click(cards[3] as HTMLElement);
+    fireEvent.click(discard);
+    expect(sent[0]).toEqual(['ability', { payload: { ability: 'bendt', discard: [1, 4] } }]);
+    unmount();
+    at({ t: 'ability', ability: 'juanita', actor: 0, deadline: 0 }, { peek: [10, 11] });
+    render(<AbilityPanel g={useStore.getState().view!.game!} />);
+    expect(screen.getAllByRole('img').length).toBeGreaterThanOrEqual(2);
+    fireEvent.click(screen.getByText('Done'));
+    expect(sent[1]).toEqual(['ability', { payload: { ability: 'juanita' } }]);
   });
 });

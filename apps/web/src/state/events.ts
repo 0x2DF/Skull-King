@@ -1,4 +1,4 @@
-import { legalPlaysFor, type GameView, type Trick } from '@skull-king/engine';
+import { legalPlaysFor, type GameView, type Load, type Trick } from '@skull-king/engine';
 import type { RoomView, WireEvent } from '@skull-king/protocol';
 
 const zeros = (n: number) => Array<number>(n).fill(0);
@@ -82,6 +82,11 @@ export function applyEvent(view: RoomView, e: WireEvent): RoomView {
         handCounts: zeros(n),
         bids: Array<number | null>(n).fill(null),
         hasBid: Array<boolean>(n).fill(false),
+        wagers: Array<0 | 10 | 20>(n).fill(0),
+        loads: Array<Load | null>(n).fill(null),
+        hasLoaded: Array<boolean>(n).fill(false),
+        peek: null,
+        drawn: [],
         tricks: [],
         legal: [],
         ranks: null,
@@ -96,6 +101,11 @@ export function applyEvent(view: RoomView, e: WireEvent): RoomView {
         tricks: [],
         bids: g.bids.map(() => null),
         hasBid: g.hasBid.map(() => false),
+        wagers: g.wagers.map(() => 0 as const),
+        loads: g.loads.map(() => null),
+        hasLoaded: g.hasLoaded.map(() => false),
+        peek: null,
+        drawn: [],
         hand: [],
         handCounts: g.handCounts.map(() => e.handSize),
       }));
@@ -112,6 +122,45 @@ export function applyEvent(view: RoomView, e: WireEvent): RoomView {
       }));
     case 'bidsRevealed':
       return patchGame(view, (g) => ({ ...g, bids: e.bids, hasBid: e.bids.map(() => true) }));
+    case 'loadChosen':
+      return patchGame(view, (g) => ({
+        ...g,
+        hasLoaded: g.hasLoaded.map((l, i) => l || i === e.seat),
+      }));
+    case 'loadsRevealed':
+      return patchGame(view, (g) => ({
+        ...g,
+        loads: e.loads,
+        hasLoaded: e.loads.map(() => true),
+      }));
+    case 'wagerPlaced':
+      return patchGame(view, (g) => ({
+        ...g,
+        wagers: g.wagers.map((w, i) => (i === e.seat ? e.amount : w)),
+      }));
+    case 'bidAdjusted':
+      return patchGame(view, (g) => ({
+        ...g,
+        bids: g.bids.map((b, i) => (i === e.seat ? e.bid : b)),
+      }));
+    case 'cardsDrawn':
+      return patchGame(view, (g) => ({
+        ...g,
+        hand: [...g.hand, ...e.cards].sort((a, b) => a - b),
+        drawn: e.cards,
+        handCounts: g.handCounts.map((c, i) => (i === e.seat ? c + e.cards.length : c)),
+      }));
+    case 'cardsDiscarded':
+      return patchGame(view, (g) => ({
+        ...g,
+        hand: g.hand.filter((c) => !e.cards.includes(c)),
+        drawn: [],
+        handCounts: g.handCounts.map((c, i) => (i === e.seat ? c - e.cards.length : c)),
+      }));
+    case 'undealtSeen':
+      return patchGame(view, (g) => ({ ...g, peek: e.cards }));
+    case 'leaderChosen':
+      return view; // the next phaseChanged carries the new leader
     case 'cardPlayed':
       return patchGame(view, (g) => {
         const tricks = g.tricks.slice();
@@ -161,7 +210,16 @@ export function applyEvent(view: RoomView, e: WireEvent): RoomView {
               { leader: (e.phase as { turn: number }).turn, plays: [], done: false, winner: null },
             ]
           : g.tricks;
-        return { ...g, phase: e.phase, turnId: e.turnId, tricks };
+        const keepsLook = e.phase.t === 'ability' && e.phase.ability === 'juanita';
+        const keepsDraw = e.phase.t === 'ability' && e.phase.ability === 'bendt';
+        return {
+          ...g,
+          phase: e.phase,
+          turnId: e.turnId,
+          tricks,
+          peek: keepsLook ? g.peek : null,
+          drawn: keepsDraw ? g.drawn : [],
+        };
       });
   }
 }

@@ -4,6 +4,7 @@ import { flyFrom, seatPosition } from '../layout.ts';
 import { useServerNow, useTrickDisplay } from '../hooks.ts';
 import { useStore } from '../state/store.ts';
 import { CardView } from './CardView.tsx';
+import { AbilityPanel } from './Ability.tsx';
 import { Hand } from './Hand.tsx';
 import { RoundSummary } from './RoundSummary.tsx';
 import { SidePanel } from './SidePanel.tsx';
@@ -23,9 +24,14 @@ function SeatBadge({ g, seat, rel }: { g: GameView; seat: number; rel: number })
   const member = members?.find((m) => m.id === g.seats[seat]?.id);
   const phase = g.phase;
   const active =
-    (phase.t === 'playing' && phase.turn === seat) || (phase.t === 'bidding' && !g.hasBid[seat]);
-  const total = phase.t === 'bidding' ? g.config.timeouts.bidMs : g.config.timeouts.playMs;
-  const deadline = phase.t === 'bidding' || phase.t === 'playing' ? phase.deadline : 0;
+    (phase.t === 'playing' && phase.turn === seat) ||
+    (phase.t === 'bidding' && !g.hasBid[seat]) ||
+    (phase.t === 'cannon' && !g.hasLoaded[seat]) ||
+    ((phase.t === 'ability' || phase.t === 'wager' || phase.t === 'bidAdjust') &&
+      phase.actor === seat);
+  const t = g.config.timeouts;
+  const total = phase.t === 'bidding' ? t.bidMs : phase.t === 'playing' ? t.playMs : t.abilityMs;
+  const deadline = 'deadline' in phase ? phase.deadline : 0;
   const frac = active && deadline ? Math.max(0, Math.min(1, (deadline - now) / total)) : 0;
   const bid = g.bids[seat];
   return (
@@ -59,7 +65,11 @@ function SeatBadge({ g, seat, rel }: { g: GameView; seat: number; rel: number })
           'no bid yet'
         )}
       </div>
-      <div className="seat-score">{g.scores[seat]} pts</div>
+      <div className="seat-score">
+        {g.scores[seat]} pts
+        {(g.wagers[seat] ?? 0) > 0 && ` · wager ${g.wagers[seat]}`}
+        {g.loads[seat] === 'cannonball' && ' · cannonball'}
+      </div>
       {active && (
         <div className="timer" role="progressbar" aria-label="Time left">
           <div style={{ width: `${frac * 100}%` }} />
@@ -156,6 +166,7 @@ export function Table() {
           </div>
           <p className={`status ${myTurn ? 'mine' : ''}`}>{status}</p>
           <BidPicker g={g} />
+          <AbilityPanel g={g} />
           <Hand />
         </section>
         <SidePanel />
