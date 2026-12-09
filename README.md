@@ -1,27 +1,282 @@
-# Skull King (redux)
+<a name="readme-top"></a>
 
-Clean-room Skull King. See [PLAN.md](PLAN.md) for the design and milestones.
+<p align="center">
+  <img src="docs/banner.svg" alt="Skull King Redux: bid your tricks, mind the Kraken, beware the mermaid" width="100%">
+</p>
 
-```
+<p align="center">
+  <a href="https://github.com/0x2DF/Skull-King/actions/workflows/ci.yml"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/0x2DF/Skull-King/ci.yml?branch=redux&style=for-the-badge&label=CI&color=2d8a6e"></a>
+  <img alt="TypeScript strict" src="https://img.shields.io/badge/TypeScript-strict-3178c6?style=for-the-badge&logo=typescript&logoColor=white">
+  <img alt="Node 26" src="https://img.shields.io/badge/Node-26-5fa04e?style=for-the-badge&logo=node.js&logoColor=white">
+  <img alt="React" src="https://img.shields.io/badge/React-19-20232a?style=for-the-badge&logo=react&logoColor=61dafb">
+  <img alt="Postgres" src="https://img.shields.io/badge/Postgres-17-336791?style=for-the-badge&logo=postgresql&logoColor=white">
+  <a href="https://github.com/0x2DF/Skull-King/issues"><img alt="Issues" src="https://img.shields.io/github/issues/0x2DF/Skull-King?style=for-the-badge&color=e6b84c"></a>
+</p>
+
+<p align="center">
+  <b>A rules-correct, server-authoritative Skull King for 3–8 players.</b><br>
+  Every special card, every pirate ability, bots to fill the empty chairs, and a table that survives a server restart.
+</p>
+
+<p align="center">
+  <a href="#-the-game">The game</a> ·
+  <a href="#-set-sail">Play locally</a> ·
+  <a href="#-the-deck">The deck</a> ·
+  <a href="#-how-a-round-goes">Rules</a> ·
+  <a href="#-below-decks">Architecture</a> ·
+  <a href="#-the-voyage">Roadmap</a> ·
+  <a href="#-join-the-crew">Contribute</a>
+</p>
+
+<br>
+
+<p align="center">
+  <img src="docs/screens/table.png" alt="The table: five players around the felt, a trick in the middle, your hand below" width="100%">
+</p>
+
+---
+
+## ⚓ The game
+
+Skull King is a trick-taking game with a twist: before each round you **bid exactly how many tricks you will win**, and you are rewarded for being right, not for winning a lot. Pirates, mermaids, a Skull King and a pair of sea monsters keep that from ever being easy.
+
+This is a from-scratch rebuild of the earlier [Angular/Node version](https://github.com/0x2DF/Skull-King/tree/master) (still on `master`). It takes the rules from the 2021 Grandpa Beck's rulebook and puts them in one shared, deterministic engine, so the server, the browser and the bots can never disagree about what is legal.
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/screens/lobby.png" alt="Lobby with crew, bots and rule toggles"><br><sub><b>Lobby.</b> Invite by link, add bots, switch on any card or rule, pick a hand-size preset.</sub></td>
+    <td width="50%"><img src="docs/screens/round-summary.png" alt="Round summary with bids, tricks won, bonus and wager"><br><sub><b>Round summary.</b> Bid, tricks won, base score, bonus and Rascal wager for every seat.</sub></td>
+  </tr>
+</table>
+
+### What you get
+
+|                          |                                                                                                      |
+| ------------------------ | ---------------------------------------------------------------------------------------------------- |
+| 🃏 **The full deck**     | Base game plus the Tigress, Loot, the Kraken and the White Whale. Each optional card is a toggle.    |
+| 🏴‍☠️ **Pirate abilities**  | Rosie, Bendt, Rascal, Juanita and Harry, each with a prompt, a deadline and a sensible default.      |
+| 🎯 **Two scoring modes** | Classic, and Rascal scoring with the Cannonball / Grapeshot choice.                                  |
+| 🔢 **Variable rounds**   | The six rulebook presets (Even Keeled, Whirlpool, Past Your Bedtime…) or the standard ten rounds.    |
+| 🤖 **Bots**              | Random and heuristic players. Add them in the lobby; a kicked player's seat is taken over by one.    |
+| 🔌 **Rock-solid tables** | Turn timers, auto-play, reconnects that keep your seat, host migration, pause when nobody is around. |
+| 💾 **Survives restarts** | Every action goes to Postgres; unfinished games come back on startup.                                |
+| 🛡️ **Honest server**     | One actor per room, redacted views per seat, rate limits, origin checks, per-player mute.            |
+
+<p align="right"><a href="#readme-top">back to top ↑</a></p>
+
+<p align="center"><img src="docs/banners/cards.svg" alt="The deck" width="100%"></p>
+
+## 🃏 The deck
+
+<p align="center">
+  <img src="apps/web/public/cards/1.webp" alt="Skull King" width="92">
+  <img src="apps/web/public/cards/6.webp" alt="Rosie D'Laney" width="92">
+  <img src="apps/web/public/cards/7.webp" alt="Tigress" width="92">
+  <img src="apps/web/public/cards/8.webp" alt="Mermaid" width="92">
+  <img src="apps/web/public/cards/73.webp" alt="Kraken" width="92">
+  <img src="apps/web/public/cards/74.webp" alt="White Whale" width="92">
+  <img src="apps/web/public/cards/71.webp" alt="Loot" width="92">
+</p>
+
+74 cards: four suits of 1–14 (Parrot, Chest, Map and the trump **Jolly Roger**), five Escapes, five Pirates, the Tigress, the Skull King, two Mermaids, two Loot, the Kraken and the White Whale.
+
+**Who beats whom.** Pirate beats Mermaid, Skull King beats Pirate, and Mermaid beats Skull King. With all three in one trick, the first Mermaid wins. Everything else is numbers: follow the led suit if you can, Jolly Roger trumps.
+
+<table>
+  <tr>
+    <td align="center" width="14%"><img src="apps/web/public/cards/7.webp" width="96"><br><b>Tigress</b><br><sub>Declare her a pirate or an escape when you play her.</sub></td>
+    <td align="center" width="14%"><img src="apps/web/public/cards/71.webp" width="96"><br><b>Loot</b><br><sub>Ally with whoever takes the trick. Both bid right? +20 each.</sub></td>
+    <td align="center" width="14%"><img src="apps/web/public/cards/73.webp" width="96"><br><b>Kraken</b><br><sub>Nobody wins the trick. The player left of the Kraken leads next.</sub></td>
+    <td align="center" width="14%"><img src="apps/web/public/cards/74.webp" width="96"><br><b>White Whale</b><br><sub>Specials flee. Highest number wins, whatever the suit.</sub></td>
+  </tr>
+</table>
+
+### The five pirates
+
+Win a trick _with_ the pirate (not just capture it) and its ability triggers immediately, never on the final trick of a round.
+
+<table>
+  <tr>
+    <td align="center"><img src="apps/web/public/cards/6.webp" width="96"><br><b>Rosie D'Laney</b><br><sub>Choose who leads the next trick, yourself included.</sub></td>
+    <td align="center"><img src="apps/web/public/cards/2.webp" width="96"><br><b>Bendt the Bandit</b><br><sub>Draw two cards from the undealt pile, then discard two.</sub></td>
+    <td align="center"><img src="apps/web/public/cards/5.webp" width="96"><br><b>Rascal of Roatán</b><br><sub>Wager 0, 10 or 20 points on your own bid.</sub></td>
+    <td align="center"><img src="apps/web/public/cards/4.webp" width="96"><br><b>Juanita Jade</b><br><sub>Privately look through the cards nobody was dealt.</sub></td>
+    <td align="center"><img src="apps/web/public/cards/3.webp" width="96"><br><b>Harry the Giant</b><br><sub>Move your bid by one, up or down, or leave it.</sub></td>
+  </tr>
+</table>
+
+<p align="right"><a href="#readme-top">back to top ↑</a></p>
+
+<p align="center"><img src="docs/banners/rules.svg" alt="How a round goes" width="100%"></p>
+
+## 📜 How a round goes
+
+1. **Deal.** Round _r_ deals _r_ cards (hands are capped at 8 for eight players). All 74 cards are reshuffled every round.
+2. **Bid.** Everyone secretly bids how many tricks they will win. Bids are revealed together.
+3. **Play.** Take turns playing a card; the winner of each trick leads the next.
+4. **Score.** Hit your bid exactly and you are paid for it; miss and you are charged.
+
+| Result                       | Points                |
+| ---------------------------- | --------------------- |
+| Bid _n_ ≥ 1, won exactly _n_ | **+20 × n**           |
+| Bid _n_ ≥ 1, missed          | **−10 × how far off** |
+| Bid 0, won none              | **+10 × cards dealt** |
+| Bid 0, won one               | **−10 × cards dealt** |
+
+**Bonuses** count only if you made your bid: +10 per 14 in a suit you captured (+20 for the Roger 14), +20 per Mermaid your Pirate captures, +30 per Pirate your Skull King captures, +40 for a Mermaid capturing the Skull King, and +20 each for a Loot alliance where both players bid right. **Rascal scoring** pays a full score for a direct hit, half for a glancing blow (off by one) and nothing past that.
+
+The full rule set, including every edge case and the rulings made where the rulebook is silent, lives in [PLAN.md](PLAN.md) and is enforced by tests.
+
+<p align="right"><a href="#readme-top">back to top ↑</a></p>
+
+<p align="center"><img src="docs/banners/play.svg" alt="Set sail" width="100%"></p>
+
+## ⛵ Set sail
+
+**You need** [Node.js](https://nodejs.org) 26 or newer (see `.nvmrc`) and [pnpm](https://pnpm.io). Docker is optional and only needed for persistence.
+
+```sh
+git clone https://github.com/0x2DF/Skull-King.git
+cd Skull-King
+git checkout redux
 pnpm install
-pnpm test            # unit + property tests
-pnpm test:coverage   # engine must stay >= 95% lines
-pnpm sim -- --games 1000   # random bot games, checks invariants
+```
+
+Then, in two terminals:
+
+```sh
+# 1. the game server (plain-http dev mode; cookies are `Secure` otherwise)
+INSECURE_COOKIES=1 pnpm --filter @skull-king/server start
+
+# 2. the web client
+pnpm --filter @skull-king/web dev
+```
+
+Open <http://localhost:5173>, pick a name, **Create room**, and use **Add bot** to fill the table. Anyone else can join with the room code or the invite link.
+
+> On Windows PowerShell set the variable first: `$env:INSECURE_COOKIES = '1'`.
+
+### Keep your games across restarts
+
+```sh
+docker compose up -d
+DATABASE_URL=postgres://skullking:skullking@localhost:5432/skullking \
+INSECURE_COOKIES=1 pnpm --filter @skull-king/server start
+```
+
+With a database the server stores every action, a snapshot per round, the results and the sessions, and restores unfinished games on startup. Without one everything stays in memory.
+
+### Server settings
+
+| Variable           | Purpose                                             | Default                  |
+| ------------------ | --------------------------------------------------- | ------------------------ |
+| `PORT`, `HOST`     | Where the server listens                            | `3000`, `0.0.0.0`        |
+| `DATABASE_URL`     | Postgres connection string; enables persistence     | unset (in-memory)        |
+| `INSECURE_COOKIES` | `1` for plain-http local development                | unset (`Secure` cookies) |
+| `ALLOWED_ORIGINS`  | Comma-separated origins allowed to open a WebSocket | same origin              |
+| `METRICS_TOKEN`    | Bearer token required for `/metrics`                | unset                    |
+| `LOG_LEVEL`        | `pino` log level                                    | `info`                   |
+
+`/healthz` and `/metrics` are there for monitoring. On `SIGTERM` the server stops accepting new rooms and exits once running games finish.
+
+<p align="right"><a href="#readme-top">back to top ↑</a></p>
+
+<p align="center"><img src="docs/banners/engine.svg" alt="Below decks" width="100%"></p>
+
+## 🧭 Below decks
+
+```mermaid
+flowchart LR
+    subgraph Browser
+      UI[React client] --> Store[Zustand store]
+    end
+    subgraph Server["Fastify + ws"]
+      WS[Socket] --> Mailbox((Room mailbox))
+      Timer[Deadline timers] --> Mailbox
+      Bots[Bot driver] --> Mailbox
+      Mailbox --> Engine[[engine.reduce]]
+      Engine --> Log[(Postgres action log)]
+      Engine --> Fan[Per-seat views and events]
+    end
+    Store <-->|zod-validated messages| WS
+    Fan --> Store
+    Engine -. same code .-> Store
+```
+
+| Path                                     | What lives there                                                                                                        |
+| ---------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| [`packages/engine`](packages/engine)     | The rules: a pure, deterministic reducer with a seeded RNG, scoring, `legalPlays`, redacted `viewFor`. No dependencies. |
+| [`packages/protocol`](packages/protocol) | zod schemas for every client ⇄ server message.                                                                          |
+| [`packages/bots`](packages/bots)         | Random and heuristic players that only ever see their own view.                                                         |
+| [`apps/server`](apps/server)             | Fastify + `ws`. One serialized actor per room, timers, sessions, Postgres, recovery.                                    |
+| [`apps/web`](apps/web)                   | The React client; uses the engine's `legalPlays` to dim illegal cards.                                                  |
+| [`tools/sim`](tools/sim)                 | Plays thousands of bot games and fails on any broken invariant.                                                         |
+| [`tools/assets`](tools/assets)           | Turns the card scans into small WebP files.                                                                             |
+
+**Design choices worth knowing**
+
+- **Pure engine.** No clock, no `Math.random`: time arrives on the action and randomness comes from the seeded state, so a game replays exactly from its seed and action log.
+- **One actor per room.** Sockets, timers and bot moves all queue through one mailbox, so there are no races to reason about.
+- **Seats belong to sessions, not sockets.** Drop your connection and you keep your chair; the server plays it until you are back.
+- **Nothing secret leaves the server.** Views are redacted per seat. The seed and RNG state never reach any client, and private events (Bendt's draw, Juanita's look) go to one seat only.
+
+### Testing
+
+```sh
+pnpm test                  # unit, property-based and integration tests
+pnpm test:coverage         # the engine must stay at 95% line coverage
+pnpm sim -- --games 1000   # random games, every card and rule, checks invariants
+pnpm sim -- --bots         # heuristic bots against random bots; prints mean scores
 pnpm typecheck && pnpm lint
 ```
 
-Run the server: `INSECURE_COOKIES=1 pnpm --filter @skull-king/server start` (plain-http dev; cookies are `Secure` otherwise).
+Property tests (fast-check) play random games with every card enabled and assert that each card is in exactly one place, scores match the formula, replays are identical, `legalPlays` is never empty on your turn, and no view ever leaks the seed or another hand.
 
-Play locally (two terminals), then open http://localhost:5173:
+### Card art
 
-```
-INSECURE_COOKIES=1 pnpm --filter @skull-king/server start
-pnpm --filter @skull-king/web dev
-node apps/server/scripts/fill-bots.ts ROOMCODE 2   # optional: add throwaway players to a room
-```
+`pnpm --filter @skull-king/assets build` regenerates `apps/web/public/cards` (small WebP) from the reference project's scans.
 
-Persistence: set `DATABASE_URL` (see `docker-compose.yml`; `docker compose up -d`) and the server stores every action, a snapshot per round, results and sessions, and restores unfinished games on startup. Without it everything stays in memory. Other settings: `PORT`, `HOST`, `ALLOWED_ORIGINS` (comma separated), `METRICS_TOKEN`, `LOG_LEVEL`. `/healthz` and `/metrics` are for monitoring; on SIGTERM the server stops taking new rooms and exits once running games finish.
+<p align="right"><a href="#readme-top">back to top ↑</a></p>
 
-Card art: `pnpm --filter @skull-king/assets build` regenerates `apps/web/public/cards` (small WebP) from the reference project's scans.
+<p align="center"><img src="docs/banners/roadmap.svg" alt="The voyage" width="100%"></p>
 
-Status: M0 (foundations), M1 (base-game engine), M2 (protocol, sessions, room actor, in-memory server) M3 (playable web client) and M4 (timers, away and pause handling, rate limits, mute, Postgres log and restart recovery) done. Special cards, server, client and bots follow the milestones in the plan.
+## 🗺️ The voyage
+
+|     | Milestone               | What it delivered                                                                                                    |
+| --- | ----------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| ✅  | **M0** Foundations      | Monorepo, strict TypeScript, ESLint, Prettier, Vitest, CI, Postgres compose file                                     |
+| ✅  | **M1** Base-game engine | Deck, seeded shuffle, bidding, follow-suit, winners, scoring, `legalPlays`, `viewFor`, simulator                     |
+| ✅  | **M2** Server MVP       | Room actor, protocol, sessions, create / join / start, snapshots and events                                          |
+| ✅  | **M3** Playable client  | Lobby, table, bidding, play, scores, animations                                                                      |
+| ✅  | **M4** Resilience       | Timers and auto-play, reconnects, away and pause handling, host migration, Postgres log, recovery, rate limits, mute |
+| ✅  | **M5** Full card set    | Tigress, Loot, Kraken, White Whale, all five pirate abilities, Rascal scoring, presets, lobby toggles                |
+| ✅  | **M6** Bots             | Random and heuristic bots, add bots in the lobby, bot takes a kicked seat                                            |
+| 🚧  | **M7** Polish           | Stats and replays from the action log, mobile layout, accessibility, sound, art                                      |
+| 🚧  | **M8** Deploy           | Hosting, monitoring, backups                                                                                         |
+
+The detailed design, rules checklist and the reasoning behind each decision are in [PLAN.md](PLAN.md). See the [open issues](https://github.com/0x2DF/Skull-King/issues) for what is proposed next.
+
+Not planned for v1: accounts with passwords, matchmaking and ranking, native apps, multi-instance hosting, and the two-player Graybeard variant.
+
+<p align="right"><a href="#readme-top">back to top ↑</a></p>
+
+<p align="center"><img src="docs/banners/crew.svg" alt="Join the crew" width="100%"></p>
+
+## 🤝 Join the crew
+
+Contributions are very welcome. If you have an idea, open an issue; if you have a fix, send a pull request.
+
+1. Fork the project and create a branch (`git checkout -b feature/amazing-feature`)
+2. Make your change, with tests: rule changes need a test that cites the rulebook
+3. Run `pnpm format:check && pnpm lint && pnpm typecheck && pnpm test`
+4. Open a pull request against `redux`
+
+## 📄 License and credits
+
+- The legacy code on the `master` branch is MIT-licensed. A license for this rewrite has not been chosen yet.
+- **Skull King** is a game by Grandpa Beck's Games. The rules implemented here follow its 2021 rulebook, and the card art in `apps/web/public/cards` comes from scans of that edition. The art belongs to its owners, is used here for private, non-commercial play, and is not covered by any license on this code.
+- Built on [Fastify](https://fastify.dev), [ws](https://github.com/websockets/ws), [React](https://react.dev), [Vite](https://vite.dev), [Zustand](https://zustand.docs.pmnd.rs), [Framer Motion](https://motion.dev), [zod](https://zod.dev), [Drizzle](https://orm.drizzle.team), [Vitest](https://vitest.dev) and [fast-check](https://fast-check.dev).
+
+<p align="center"><sub>Fair winds, and may your bids always be exact. 🏴‍☠️</sub></p>
+
+<p align="right"><a href="#readme-top">back to top ↑</a></p>
