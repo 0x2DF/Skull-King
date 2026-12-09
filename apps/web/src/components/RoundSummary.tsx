@@ -1,7 +1,10 @@
 import type { GameView } from '@skull-king/engine';
+import { useStore } from '../state/store.ts';
 import { Modal } from './Modal.tsx';
+import { Portrait } from './Portrait.tsx';
 
 export function RoundSummary({ g }: { g: GameView }) {
+  const members = useStore((s) => s.view?.members);
   const r = g.history[g.history.length - 1];
   if (!r) return null;
   return (
@@ -24,7 +27,12 @@ export function RoundSummary({ g }: { g: GameView }) {
           <tbody>
             {r.seats.map((s, i) => (
               <tr key={i} className={s.bid === s.won ? 'hit' : 'miss'}>
-                <td>{g.seats[i]?.name}</td>
+                <td>
+                  <span className="player-cell">
+                    <Portrait avatar={members?.find((m) => m.id === g.seats[i]?.id)?.avatar} />
+                    {g.seats[i]?.name}
+                  </span>
+                </td>
                 <td>{s.bid}</td>
                 <td>{s.won}</td>
                 <td>{s.base}</td>

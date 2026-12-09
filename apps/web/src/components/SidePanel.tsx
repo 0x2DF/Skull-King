@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useStore } from '../state/store.ts';
+import { Portrait } from './Portrait.tsx';
 
 type Tab = 'log' | 'chat' | 'rules';
 
@@ -35,7 +36,10 @@ export function Chat() {
         {chat.map((c, i) => (
           // Rendered as text only: never as HTML.
           <p key={i} className={c.from === me ? 'mine' : ''}>
-            <strong>{c.name}:</strong> {c.text}
+            <Portrait avatar={members?.find((m) => m.id === c.from)?.avatar ?? c.avatar} />
+            <span>
+              <strong>{c.name}:</strong> {c.text}
+            </span>
           </p>
         ))}
         <div ref={end} />
@@ -86,6 +90,45 @@ export function Rules() {
   );
 }
 
+/** Everyone's score, leader first. */
+function Standings() {
+  const game = useStore((s) => s.view?.game);
+  const members = useStore((s) => s.view?.members);
+  if (!game) return null;
+  const ranked = game.seats
+    .map((s, seat) => ({
+      seat,
+      name: s.name,
+      avatar: members?.find((m) => m.id === s.id)?.avatar,
+      score: game.scores[seat] ?? 0,
+    }))
+    .sort((a, b) => b.score - a.score);
+  return (
+    <section className="standings" aria-label="Standings">
+      <h2>Standings</h2>
+      <ol>
+        {ranked.map((p) => (
+          <li key={p.seat} className={p.seat === game.viewer ? 'mine' : ''}>
+            <Portrait avatar={p.avatar} />
+            <span className="standings-name">{p.name}</span>
+            <strong>{p.score}</strong>
+          </li>
+        ))}
+      </ol>
+    </section>
+  );
+}
+
+/** Which kind of news a log line is, so rounds and winners stand out. */
+const logKind = (text: string): string =>
+  text.startsWith('Round ')
+    ? 'log-round'
+    : text.endsWith('won the trick')
+      ? 'log-win'
+      : text.startsWith('Scores:')
+        ? 'log-scores'
+        : '';
+
 export function SidePanel() {
   const [tab, setTab] = useState<Tab>('log');
   /** Narrow screens only: the panel starts folded away to leave room for the table. */
@@ -97,6 +140,7 @@ export function SidePanel() {
   }, [log.length, tab]);
   return (
     <aside className={`side ${open ? 'open' : ''}`}>
+      <Standings />
       <div className="side-head">
         <div className="tabs" role="tablist">
           {(['log', 'chat', 'rules'] as const).map((t) => (
@@ -127,7 +171,9 @@ export function SidePanel() {
         {tab === 'log' && (
           <div className="log">
             {log.map((l) => (
-              <p key={l.id}>{l.text}</p>
+              <p key={l.id} className={logKind(l.text)}>
+                {l.text}
+              </p>
             ))}
             <div ref={end} />
           </div>

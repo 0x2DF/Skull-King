@@ -1,5 +1,5 @@
 import type { Action, GameConfig, GameState, Seat } from '@skull-king/engine';
-import type { RoomConfig } from '@skull-king/protocol';
+import type { Avatar, RoomConfig } from '@skull-king/protocol';
 import type { FinalResult, GameStore, SessionRow } from './db/store.ts';
 import type { Metrics } from './metrics.ts';
 
@@ -106,6 +106,9 @@ export class WriteQueue {
     return this.pending === 0 ? Promise.resolve() : new Promise((r) => this.waiters.push(r));
   }
 }
+
+/** A seat as recorded, with the face its player wore (absent in older games). */
+export type StoredSeat = Seat & { avatar?: Avatar };
 
 export interface GameStartInfo {
   gameId: string;

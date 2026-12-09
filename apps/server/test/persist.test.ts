@@ -222,6 +222,15 @@ describe('recovery', () => {
     await h.room.enqueue(() => undefined); // let in-flight moves finish
     await queue.idle();
     const live = structuredClone(h.room.game!);
+    const faces = (r: typeof h.room) => {
+      const c = new FakeConn();
+      return r.enqueue(async () => {
+        await r.attach('p0', c);
+        const m = c.msgs.find((x) => x.type === 'snapshot');
+        return m?.type === 'snapshot' ? m.payload.view?.members.map((x) => x.avatar) : [];
+      });
+    };
+    const worn = await faces(h.room);
     h.room.dispose(); // the "crash"
 
     const reg = new RoomRegistry({ persist: new QueuedPersistence(store, queue), roundEndMs: 5 });
@@ -253,6 +262,7 @@ describe('recovery', () => {
       await room.enqueue(() => room.attach(id, new FakeConn()));
     stops.push(drive(hh, hh.ids));
     await until(() => room.status === 'finished', 5000, 'recovered game to finish');
+    expect(await faces(room)).toEqual(worn);
     await queue.idle();
     expect(await store.loadUnfinished()).toEqual([]);
     room.dispose();

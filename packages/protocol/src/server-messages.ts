@@ -7,7 +7,7 @@ import type {
   Seat,
   SeatIdx,
 } from '@skull-king/engine';
-import { PROTOCOL_VERSION, type BotLevel, type RoomConfig } from './messages.ts';
+import { PROTOCOL_VERSION, type Avatar, type BotLevel, type RoomConfig } from './messages.ts';
 
 export type ErrorCode =
   // Rule errors from the engine
@@ -33,6 +33,7 @@ export type ErrorCode =
   | 'notHost'
   | 'notEnoughPlayers'
   | 'gameStarted'
+  | 'avatarTaken'
   | 'notSeated'
   | 'serverBusy'
   | 'rateLimited'
@@ -41,6 +42,7 @@ export type ErrorCode =
 export interface Member {
   id: string;
   name: string;
+  avatar: Avatar;
   ready: boolean;
   connected: boolean;
   /** Marked after repeated timeouts; the seat is auto-played until the player returns. */
@@ -84,6 +86,7 @@ export type RoomEvent =
       connected?: boolean;
       away?: boolean;
       bot?: BotLevel;
+      avatar?: Avatar;
     }
   | { e: 'pausedChanged'; paused: boolean }
   /** Sent only to the muter. */
@@ -92,7 +95,8 @@ export type RoomEvent =
   | { e: 'noop' }
   | { e: 'hostChanged'; id: string }
   | { e: 'configChanged'; config: RoomConfig }
-  | { e: 'chat'; from: string; name: string; text: string; at: number }
+  /** `avatar` is the sender's at the time, for when they have since left. */
+  | { e: 'chat'; from: string; name: string; avatar: Avatar; text: string; at: number }
   | { e: 'replayReady'; id: string }
   | { e: 'roomClosed' };
 

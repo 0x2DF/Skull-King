@@ -7,6 +7,7 @@ import { useStore } from '../state/store.ts';
 import { CardView } from './CardView.tsx';
 import { AbilityPanel } from './Ability.tsx';
 import { Hand } from './Hand.tsx';
+import { Portrait } from './Portrait.tsx';
 import { RoundSummary } from './RoundSummary.tsx';
 import { SidePanel } from './SidePanel.tsx';
 import { SoundToggle } from './SoundToggle.tsx';
@@ -35,7 +36,10 @@ function SeatBadge({ g, seat, rel }: { g: GameView; seat: number; rel: number })
   const total = phase.t === 'bidding' ? t.bidMs : phase.t === 'playing' ? t.playMs : t.abilityMs;
   const deadline = 'deadline' in phase ? phase.deadline : 0;
   const frac = active && deadline ? Math.max(0, Math.min(1, (deadline - now) / total)) : 0;
-  const bid = g.bids[seat];
+  const bid = g.bids[seat] ?? null;
+  const won = tricksWon(g, seat);
+  // How the bid is going, once there is something to say about it.
+  const tally = bid === null || won < bid ? '' : won === bid ? 'met' : 'over';
   return (
     <div
       className={`seat ${active ? 'active' : ''} ${me ? 'me' : ''}`}
@@ -43,12 +47,18 @@ function SeatBadge({ g, seat, rel }: { g: GameView; seat: number; rel: number })
       role="group"
       aria-label={`${g.seats[seat]?.name}${me ? ' (you)' : ''}`}
     >
-      <div className="seat-name">
+      <div className="seat-face">
+        <Portrait avatar={member?.avatar} />
         {seat === g.dealer && (
-          <span className="chip" title="Dealer">
+          <span className="chip dealer" title="Dealer">
             D
           </span>
         )}
+        <span className={`coin ${(g.scores[seat] ?? 0) < 0 ? 'debt' : ''}`} title="Score">
+          {g.scores[seat]}
+        </span>
+      </div>
+      <div className="seat-name">
         {g.seats[seat]?.name}
         {member?.bot && (
           <span className="chip bot" title={`Bot (${member.bot})`}>
@@ -62,10 +72,10 @@ function SeatBadge({ g, seat, rel }: { g: GameView; seat: number; rel: number })
           </span>
         )}
       </div>
-      <div className="seat-stats">
+      <div className={`seat-stats ${tally}`}>
         {bid !== null ? (
           <>
-            bid {bid} · won {tricksWon(g, seat)}
+            bid {bid} · won {won}
           </>
         ) : g.hasBid[seat] ? (
           'bid placed'
@@ -73,11 +83,12 @@ function SeatBadge({ g, seat, rel }: { g: GameView; seat: number; rel: number })
           'no bid yet'
         )}
       </div>
-      <div className="seat-score">
-        {g.scores[seat]} pts
-        {(g.wagers[seat] ?? 0) > 0 && ` · wager ${g.wagers[seat]}`}
-        {g.loads[seat] === 'cannonball' && ' · cannonball'}
-      </div>
+      {((g.wagers[seat] ?? 0) > 0 || g.loads[seat] === 'cannonball') && (
+        <div className="seat-extra">
+          {(g.wagers[seat] ?? 0) > 0 && `wager ${g.wagers[seat]}`}
+          {g.loads[seat] === 'cannonball' && ' cannonball'}
+        </div>
+      )}
       {active && (
         <div
           className="timer"
@@ -99,7 +110,12 @@ function CenterTrick({ g, trick, held }: { g: GameView; trick: Trick | null; hel
   const me = g.viewer === 'spectator' ? 0 : g.viewer;
   const winIdx = trick && trick.plays.length ? resolveTrick(trick.plays) : null;
   return (
-    <div className="trick" aria-live="polite">
+    <div className={`trick ${n >= 6 ? 'crowd' : ''}`} aria-live="polite">
+      {!trick?.plays.length && (g.phase.t === 'bidding' || g.phase.t === 'playing') && (
+        <div className="trick-empty">
+          {g.phase.t === 'bidding' ? 'Name your bid' : `Trick ${g.tricks.length || 1}`}
+        </div>
+      )}
       <AnimatePresence>
         {trick?.plays.map((p, i) => (
           <div className="trick-card" key={`${g.round}-${trick.leader}-${i}`}>
@@ -187,11 +203,22 @@ export function Table() {
   return (
     <div className="table-screen">
       <header className="topbar">
-        <span>
-          Round {g.round + 1} / {g.config.handSizes.length}
-        </span>
-        <span className="row">
-          <span className="muted">Room {view.code}</span>
+        <span className="wordmark">Skull King</span>
+        <div className="voyage">
+          <span className="voyage-label">
+            Round {g.round + 1} / {g.config.handSizes.length}
+          </span>
+          {/* One mark per round, numbered with the cards it deals. */}
+          <ol aria-hidden="true">
+            {g.config.handSizes.map((cards, i) => (
+              <li key={i} className={i < g.round ? 'past' : i === g.round ? 'now' : ''}>
+                {cards}
+              </li>
+            ))}
+          </ol>
+        </div>
+        <span className="row topbar-end">
+          <span className="room-tag">Room {view.code}</span>
           <SoundToggle />
         </span>
       </header>
@@ -208,12 +235,14 @@ export function Table() {
             ))}
             <CenterTrick g={g} trick={trick} held={held} />
           </div>
-          <p className={`status ${myTurn ? 'mine' : ''}`} role="status">
-            {status}
-          </p>
-          <BidPicker g={g} />
-          <AbilityPanel g={g} />
-          <Hand />
+          <div className={`dock ${myTurn ? 'mine' : ''}`}>
+            <p className={`status ${myTurn ? 'mine' : ''}`} role="status">
+              {status}
+            </p>
+            <BidPicker g={g} />
+            <AbilityPanel g={g} />
+            <Hand />
+          </div>
         </section>
         <SidePanel />
       </div>

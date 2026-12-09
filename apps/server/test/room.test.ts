@@ -7,6 +7,7 @@ import {
   CARDS,
   type CardKind,
 } from '@skull-king/engine';
+import { AVATARS, type RoomView } from '@skull-king/protocol';
 import { Room } from '../src/room.ts';
 
 const find = (pred: (k: CardKind) => boolean) => [...CARDS].find(([, k]) => pred(k))![0];
@@ -14,6 +15,7 @@ import {
   FakeConn,
   drive,
   fast,
+  joinAll,
   makeRoom,
   msg,
   send,
@@ -39,6 +41,48 @@ const dr = (h: Harness, ids: string[]) => {
   return stop;
 };
 const phase = (h: Harness) => h.room.game?.phase.t;
+
+describe('faces', () => {
+  const viewOf = async (h: Harness, id: string): Promise<RoomView> => {
+    await send(h, id, msg('resync'));
+    const last = h.conns[id]!.msgs.filter((m) => m.type === 'snapshot').at(-1);
+    return (last as { payload: { view: RoomView } }).payload.view;
+  };
+
+  it('gives everyone in a full room, bots included, a different face', async () => {
+    const h = mk();
+    await joinAll(h);
+    for (let i = 0; i < 5; i++) await send(h, 'p0', msg('addBot', { level: 'random' }));
+    const faces = (await viewOf(h, 'p0')).members.map((m) => m.avatar);
+    expect(faces).toHaveLength(8);
+    expect(new Set(faces).size).toBe(8);
+  });
+
+  it('lets a player take a free face but not a worn one, only in the lobby', async () => {
+    const h = mk();
+    await joinAll(h);
+    const before = (await viewOf(h, 'p0')).members.map((m) => m.avatar);
+    const free = AVATARS.find((a) => !before.includes(a))!;
+
+    await send(h, 'p1', msg('setAvatar', { avatar: before[0]! }));
+    expect(h.conns.p1!.errors).toEqual(['avatarTaken']);
+    await send(h, 'p1', msg('setAvatar', { avatar: free }));
+    expect(h.conns.p2!.events('memberUpdated').at(-1)).toMatchObject({
+      payload: { id: 'p1', avatar: free },
+    });
+    // The face given up is free again.
+    await send(h, 'p2', msg('setAvatar', { avatar: before[1]! }));
+    expect((await viewOf(h, 'p0')).members.map((m) => m.avatar)).toEqual([
+      before[0],
+      free,
+      before[1],
+    ]);
+
+    await send(h, 'p0', msg('start'));
+    await send(h, 'p0', msg('setAvatar', { avatar: before[2]! }));
+    expect(h.conns.p0!.errors).toEqual(['wrongPhase']);
+  });
+});
 
 describe('timers', () => {
   it('a bidding timeout bids 0 for whoever has not bid, then play begins', async () => {

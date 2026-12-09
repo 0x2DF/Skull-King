@@ -33,6 +33,7 @@ function lobbyView(n: number, seat: number): RoomView {
     connected: true,
     away: false,
     seat: null,
+    avatar: 'bendt' as const,
   }));
   return {
     code: 'ABCDE',
@@ -194,11 +195,21 @@ describe('client event reducer', () => {
     let v = lobbyView(3, 0);
     v = applyEvent(v, {
       e: 'memberJoined',
-      member: { id: 'x', name: 'X', ready: false, connected: true, away: false, seat: null },
+      member: {
+        id: 'x',
+        name: 'X',
+        avatar: 'harry',
+        ready: false,
+        connected: true,
+        away: false,
+        seat: null,
+      },
     });
     expect(v.members).toHaveLength(4);
     v = applyEvent(v, { e: 'memberUpdated', id: 'x', ready: true });
     v = applyEvent(v, { e: 'memberUpdated', id: 'x', connected: false });
+    v = applyEvent(v, { e: 'memberUpdated', id: 'x', avatar: 'rosie' });
+    expect(v.members.find((m) => m.id === 'x')?.avatar).toBe('rosie');
     expect(v.members.find((m) => m.id === 'x')).toMatchObject({ ready: true, connected: false });
     v = applyEvent(v, { e: 'hostChanged', id: 'x' });
     expect(v.hostId).toBe('x');
@@ -207,7 +218,9 @@ describe('client event reducer', () => {
     const c = { ...v.config, cannon: true };
     expect(applyEvent(v, { e: 'configChanged', config: c }).config.cannon).toBe(true);
     // Events that only concern the store leave the view alone.
-    expect(applyEvent(v, { e: 'chat', from: 'a', name: 'a', text: 'hi', at: 0 })).toBe(v);
+    expect(
+      applyEvent(v, { e: 'chat', from: 'a', name: 'a', avatar: 'bendt', text: 'hi', at: 0 }),
+    ).toBe(v);
   });
 
   it('applies away, pause and mute events; noop changes nothing', () => {
