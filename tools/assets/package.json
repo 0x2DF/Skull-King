@@ -4,7 +4,8 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "node src/cards.ts"
+    "build": "node src/cards.ts",
+    "banners": "node src/banners.ts"
   },
   "devDependencies": {
     "sharp": "^0.34"
