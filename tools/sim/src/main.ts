@@ -1,3 +1,4 @@
+import { botFor, seededRng, toAction, type BotLevel } from '@skull-king/bots';
 import {
   cardKind,
   checkInvariants,
@@ -13,6 +14,7 @@ import {
   type CardId,
   type GameConfig,
   type GameState,
+  viewFor,
 } from '@skull-king/engine';
 
 const arg = (name: string, fallback: number): number => {
@@ -148,6 +150,80 @@ export function playRandomGame(
   }
   return { problems: problem ? [problem] : [], moves };
 }
+
+/** A game where each seat is played by a bot. Returns the final scores, or the problem found. */
+export function playBotGame(
+  seed: string,
+  levels: BotLevel[],
+  config: GameConfig,
+): { problem: string | null; scores: number[] } {
+  const seats = levels.map((_, i) => ({ id: `p${i}`, name: `P${i}` }));
+  const created = createGame(config, seats, seed);
+  if (isError(created)) return { problem: `createGame: ${created.message}`, scores: [] };
+  const rng = seededRng(seedToState(`bots:${seed}`));
+  let state: GameState = created;
+  const step = (a: Action): string | null => {
+    const r = reduce(state, a);
+    if ('error' in r) return `${a.t} rejected: ${r.error.code} ${r.error.message}`;
+    state = r.state;
+    const bad = checkInvariants(state);
+    return bad.length ? bad.join('; ') : null;
+  };
+  let problem = step({ t: 'start', now: 0 });
+  for (let i = 0; !problem && state.phase.t !== 'gameOver'; i++) {
+    if (i > 20000) return { problem: 'game stalled', scores: [] };
+    if (state.phase.t === 'roundEnd') {
+      problem = step({ t: 'advance', now: 0 });
+      continue;
+    }
+    let moved = false;
+    for (let seat = 0; seat < levels.length && !moved; seat++) {
+      const move = botFor(levels[seat] as BotLevel).move(viewFor(state, seat), rng);
+      if (!move) continue;
+      problem = step(toAction(move, seat, 0));
+      moved = true;
+    }
+    if (!moved && !problem) return { problem: `nobody to move in ${state.phase.t}`, scores: [] };
+  }
+  return { problem, scores: state.scores };
+}
+
+function botMatch(games: number): void {
+  const totals: Record<BotLevel, { score: number; seats: number; wins: number }> = {
+    random: { score: 0, seats: 0, wins: 0 },
+    heuristic: { score: 0, seats: 0, wins: 0 },
+  };
+  for (let g = 0; g < games; g++) {
+    const players = [3, 4, 5, 6, 7, 8][g % 6] as number;
+    const levels: BotLevel[] = Array.from({ length: players }, (_, i) =>
+      i % 2 ? 'random' : 'heuristic',
+    );
+    const full = g % 2 === 1;
+    const config = full ? fullConfig(players, g) : { ...defaultConfig(players) };
+    if (!full && players === 7) continue; // the base deck is too small for seven players
+    const { problem, scores } = playBotGame(`match-${g}`, levels, config);
+    if (problem) {
+      console.error(`game ${g}: ${problem}`);
+      process.exit(1);
+    }
+    const best = Math.max(...scores);
+    scores.forEach((score, i) => {
+      const t = totals[levels[i] as BotLevel];
+      t.score += score;
+      t.seats++;
+      if (score === best) t.wins++;
+    });
+  }
+  for (const level of ['heuristic', 'random'] as const) {
+    const t = totals[level];
+    console.log(
+      `${level}: mean score ${(t.score / t.seats).toFixed(1)}, ${t.wins} wins in ${t.seats} seats`,
+    );
+  }
+  process.exit(0);
+}
+
+if (process.argv.includes('--bots')) botMatch(arg('games', 300));
 
 const games = arg('games', 1000);
 let failed = 0;

@@ -1,0 +1,101 @@
+import { describe, expect, it } from 'vitest';
+import {
+  checkInvariants,
+  createGame,
+  defaultConfig,
+  isError,
+  reduce,
+  viewFor,
+  type GameConfig,
+  type GameState,
+} from '@skull-king/engine';
+import { asked, botFor, seededRng, toAction, winChance, type BotLevel } from '../src/index.ts';
+
+const FULL: Partial<GameConfig> = {
+  cards: { tigress: true, loot: true, kraken: true, whale: true },
+  pirateAbilities: true,
+};
+
+/** Plays a whole game; `levels[seat]` picks each seat's bot. Returns the final state. */
+function play(levels: BotLevel[], seed: number, config: Partial<GameConfig> = {}): GameState {
+  const n = levels.length;
+  const seats = levels.map((_, i) => ({ id: `b${i}`, name: `B${i}` }));
+  const created = createGame({ ...defaultConfig(n), ...config }, seats, `bots-${seed}`);
+  if (isError(created)) throw new Error(created.message);
+  const rng = seededRng(seed);
+  const step = (s: GameState, a: Parameters<typeof reduce>[1]) => {
+    const r = reduce(s, a);
+    if ('error' in r) throw new Error(`${a.t}: ${r.error.code} ${r.error.message}`);
+    return r.state;
+  };
+  let s = step(created, { t: 'start', now: 0 });
+  for (let i = 0; i < 20000 && s.phase.t !== 'gameOver'; i++) {
+    if (s.phase.t === 'roundEnd') {
+      s = step(s, { t: 'advance', now: 0 });
+      continue;
+    }
+    let moved = false;
+    for (let seat = 0; seat < n && !moved; seat++) {
+      const move = botFor(levels[seat] as BotLevel).move(viewFor(s, seat), rng);
+      if (!move) continue;
+      s = step(s, toAction(move, seat, 0));
+      moved = true;
+    }
+    if (!moved) throw new Error(`nobody to move in phase ${s.phase.t}`);
+    expect(checkInvariants(s)).toEqual([]);
+  }
+  expect(s.phase.t).toBe('gameOver');
+  return s;
+}
+
+describe('bots only make legal moves', () => {
+  for (const level of ['random', 'heuristic'] as const) {
+    it(`${level}: base game and every card and rule`, () => {
+      for (let seed = 1; seed <= 12; seed++) {
+        play(Array([3, 4, 5, 6, 8][seed % 5]).fill(level), seed);
+        const n = 3 + (seed % 6);
+        play(Array(n).fill(level), seed, {
+          ...FULL,
+          scoring: seed % 2 ? 'rascal' : 'classic',
+          cannon: seed % 2 === 1,
+        });
+      }
+    });
+  }
+});
+
+describe('bots see only their own view', () => {
+  it('ask nothing from a spectator or out of turn', () => {
+    const created = createGame(
+      defaultConfig(3),
+      [0, 1, 2].map((i) => ({ id: `${i}`, name: `${i}` })),
+      'v',
+    );
+    if (isError(created)) throw new Error(created.message);
+    const r = reduce(created, { t: 'start', now: 0 });
+    if ('error' in r) throw new Error('start');
+    expect(asked(viewFor(r.state, 'spectator'))).toBeNull();
+    expect(botFor('heuristic').move(viewFor(r.state, 'spectator'), seededRng(1))).toBeNull();
+    expect(asked(viewFor(r.state, 0))).toBe('bid');
+  });
+});
+
+describe('heuristic bot', () => {
+  it('values strong cards above weak ones', () => {
+    expect(winChance(68)).toBeGreaterThan(winChance(62)); // Skull King over a pirate
+    expect(winChance(62)).toBeGreaterThan(winChance(56)); // pirate over a Roger 14
+    expect(winChance(56)).toBeGreaterThan(winChance(43)); // Roger 14 over Roger 1
+    expect(winChance(57)).toBe(0); // escape
+  });
+  it('beats random bots over many games', () => {
+    const totals = { heuristic: 0, random: 0 };
+    let games = 0;
+    for (let seed = 100; seed < 140; seed++) {
+      const levels: BotLevel[] = ['heuristic', 'random', 'heuristic', 'random'];
+      const s = play(levels, seed, seed % 2 ? FULL : {});
+      s.scores.forEach((score, i) => (totals[levels[i] as BotLevel] += score));
+      games++;
+    }
+    expect(totals.heuristic / (games * 2)).toBeGreaterThan(totals.random / (games * 2));
+  });
+});

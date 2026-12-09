@@ -1,4 +1,5 @@
 import { randomBytes, randomUUID } from 'node:crypto';
+import { botFor, toAction, type Rng } from '@skull-king/bots';
 import {
   createGame,
   defaultHandSizes,
@@ -20,6 +21,7 @@ import {
   eventMsg,
   snapshotMsg,
   type ClientMessage,
+  type BotLevel,
   type ErrorCode,
   type Member,
   type RoomConfig,
@@ -47,6 +49,8 @@ export interface RoomLimits {
   lobbyIdleMs: number;
   /** A finished game is dropped from memory after this long (it stays in the database). */
   finishedMs: number;
+  /** Average pause before a bot moves, so the table stays readable. */
+  botMoveMs: number;
 }
 
 export const DEFAULT_LIMITS: RoomLimits = {
@@ -55,6 +59,7 @@ export const DEFAULT_LIMITS: RoomLimits = {
   pauseAbandonMs: 3600_000,
   lobbyIdleMs: 30 * 60_000,
   finishedMs: 10 * 60_000,
+  botMoveMs: 700,
 };
 
 export interface RoomDeps {
@@ -69,6 +74,8 @@ export interface RoomDeps {
   log: Log;
   metrics: Metrics;
   limits: RoomLimits;
+  /** Randomness for bots; defaults to Math.random. */
+  botRng?: Rng;
 }
 
 interface MemberRec {
@@ -81,7 +88,21 @@ interface MemberRec {
   /** Timeouts in a row; reset by any move of the player. */
   timeouts: number;
   kicked: boolean;
+  /** Computer player (no socket, never away). A kicked human's seat becomes one too. */
+  bot: BotLevel | null;
 }
+
+const BOT_PREFIX = 'bot:';
+const BOT_NAMES = [
+  'Barnacle Bill',
+  'Mad Mabel',
+  'Salty Pete',
+  'Captain Crumb',
+  'Peg-Leg Pru',
+  'One-Eyed Ike',
+  'Squall Sally',
+  'Dread Dougal',
+];
 
 export const MAX_ROOM_MEMBERS = 8;
 const NOOP: WireEvent = { e: 'noop' };
@@ -124,6 +145,8 @@ export class Room {
   private tail: Promise<unknown> = Promise.resolve();
   private timer: ReturnType<typeof setTimeout> | null = null;
   private timerKey = '';
+  private botTimer: ReturnType<typeof setTimeout> | null = null;
+  private botKey = '';
   private abandonTimer: ReturnType<typeof setTimeout> | null = null;
   private closed = false;
   private deps: RoomDeps;
@@ -151,7 +174,7 @@ export class Room {
     return this.closed;
   }
   get humanCount(): number {
-    return this.members.length;
+    return this.members.filter((m) => !m.bot).length;
   }
   get gameIdValue(): string | null {
     return this.gameId;
@@ -218,7 +241,17 @@ export class Room {
   }
 
   private newRec(id: string, name: string, conn: Connection | null): MemberRec {
-    return { id, name, ready: false, conn, seat: null, away: false, timeouts: 0, kicked: false };
+    return {
+      id,
+      name,
+      ready: false,
+      conn,
+      seat: null,
+      away: false,
+      timeouts: 0,
+      kicked: false,
+      bot: null,
+    };
   }
 
   private removeMember(sessionId: string): void {
@@ -226,9 +259,9 @@ export class Room {
     if (i < 0) return;
     this.members.splice(i, 1);
     this.muted.delete(sessionId);
-    this.deps.onMemberRemoved(sessionId);
+    if (!sessionId.startsWith(BOT_PREFIX)) this.deps.onMemberRemoved(sessionId);
     this.emit({ e: 'memberLeft', id: sessionId });
-    if (this.members.length === 0) return this.close();
+    if (this.humanCount === 0) return this.close();
     this.migrateHost();
   }
 
@@ -240,8 +273,8 @@ export class Room {
     if (next && next.id !== this.hostId) {
       this.hostId = next.id;
       this.emit({ e: 'hostChanged', id: next.id });
-    } else if (!host && this.members[0]) {
-      this.hostId = this.members[0].id;
+    } else if (!host && this.members.some((m) => !m.bot)) {
+      this.hostId = (this.members.find((m) => !m.bot) as MemberRec).id;
       this.emit({ e: 'hostChanged', id: this.hostId });
     }
   }
@@ -251,7 +284,7 @@ export class Room {
     if (this.closed) return;
     this.dispose();
     this.emit({ e: 'roomClosed' });
-    for (const m of this.members) this.deps.onMemberRemoved(m.id);
+    for (const m of this.members) if (!m.bot) this.deps.onMemberRemoved(m.id);
     this.members = [];
     this.deps.onClosed();
   }
@@ -260,6 +293,7 @@ export class Room {
   dispose(): void {
     this.closed = true;
     this.clearTimer();
+    this.clearBotTimer();
     if (this.abandonTimer) clearTimeout(this.abandonTimer);
     this.abandonTimer = null;
   }
@@ -358,15 +392,38 @@ export class Room {
         if (!target || target.id === sessionId) return fail('notInRoom', 'no such player');
         const conn = target.conn;
         if (this.status === 'lobby') this.removeMember(target.id);
+        else if (target.bot) return fail('notInRoom', 'that seat is already a bot');
         else {
-          // The seat stays (it is part of the game) but is played automatically from now on.
+          // The seat stays (it is part of the game); a bot takes it over from now on.
           target.kicked = true;
-          target.away = true;
+          target.away = false;
           target.conn = null;
+          target.bot = 'heuristic';
           this.deps.onMemberRemoved(target.id);
-          this.emit({ e: 'memberUpdated', id: target.id, connected: false, away: true });
+          this.emit({
+            e: 'memberUpdated',
+            id: target.id,
+            connected: true,
+            away: false,
+            bot: 'heuristic',
+          });
         }
         conn?.close();
+        break;
+      }
+      case 'addBot': {
+        if (sessionId !== this.hostId) return fail('notHost', 'only the host can add bots');
+        if (this.status !== 'lobby') return fail('wrongPhase', 'the game has already started');
+        if (this.members.length >= MAX_ROOM_MEMBERS) return fail('roomFull', 'the room is full');
+        const bot = this.newRec(
+          `${BOT_PREFIX}${msg.payload.level}:${randomBytes(4).toString('hex')}`,
+          this.botName(),
+          null,
+        );
+        bot.bot = msg.payload.level;
+        bot.ready = true;
+        this.members.push(bot);
+        this.emit({ e: 'memberJoined', member: this.memberOf(bot) });
         break;
       }
       case 'start':
@@ -410,6 +467,12 @@ export class Room {
         return; // handled by the server layer
     }
     await this.settle();
+  }
+
+  private botName(): string {
+    const taken = new Set(this.members.map((m) => m.name));
+    const free = BOT_NAMES.find((n) => !taken.has(n));
+    return free ?? `Bot ${this.members.filter((m) => m.bot).length + 1}`;
   }
 
   private checkConfig(c: RoomConfig, players: number): RuleError | null {
@@ -593,7 +656,10 @@ export class Room {
       const pending = this.pendingSeats();
       const instant =
         pending.length > 0 &&
-        pending.every((s) => this.seatRec(s)?.away || this.seatRec(s)?.kicked);
+        pending.every((s) => {
+          const m = this.seatRec(s);
+          return !m?.bot && (m?.away || m?.kicked);
+        });
       delay = instant ? this.deps.limits.awayMoveMs : Math.max(0, p.deadline - this.deps.now());
       key = `${turnId}:${instant ? 'away' : 'deadline'}`;
       job = () => this.fireTimeout(turnId);
@@ -616,11 +682,11 @@ export class Room {
 
   private async fireTimeout(turnId: number): Promise<void> {
     const pending = this.pendingSeats();
-    const err = await this.apply({ t: 'timeout', turnId, now: this.deps.now() });
+    const err = await this.autoPlay(turnId);
     if (err) return;
     for (const seat of pending) {
       const rec = this.seatRec(seat);
-      if (!rec || rec.away || rec.kicked) continue;
+      if (!rec || rec.bot || rec.away || rec.kicked) continue;
       rec.timeouts++;
       if (rec.timeouts >= this.deps.limits.awayAfter) {
         rec.away = true;
@@ -630,10 +696,77 @@ export class Room {
     }
   }
 
+  /**
+   * A deadline passed: move for every seat the game is waiting on, using the heuristic bot.
+   * If that makes no progress, the engine's own fallback (bid 0, lowest card) takes over.
+   */
+  private async autoPlay(turnId: number): Promise<RuleError | null> {
+    for (const seat of this.pendingSeats()) {
+      const game = this.game;
+      if (!game || game.turnId !== turnId) break;
+      if (!this.pendingSeats().includes(seat)) continue;
+      const move = botFor('heuristic').move(viewFor(game, seat), this.rand);
+      if (move) await this.apply(toAction(move, seat, this.deps.now()));
+    }
+    if (this.game && this.game.turnId === turnId) {
+      return this.apply({ t: 'timeout', turnId, now: this.deps.now() });
+    }
+    return null;
+  }
+
+  private rand: Rng = () => (this.deps.botRng ?? Math.random)();
+
+  private clearBotTimer(): void {
+    if (this.botTimer) clearTimeout(this.botTimer);
+    this.botTimer = null;
+    this.botKey = '';
+  }
+
+  /** Schedule the moves of bot seats the game is waiting on, after a short human-like pause. */
+  private armBots(): void {
+    const game = this.game;
+    if (this.closed || this.paused || !game || this.status !== 'playing')
+      return this.clearBotTimer();
+    const seats = this.pendingSeats().filter((s) => this.seatRec(s)?.bot);
+    if (seats.length === 0) return this.clearBotTimer();
+    const key = `${game.turnId}:${seats.join(',')}`;
+    if (this.botKey === key) return; // already scheduled, or already tried for this situation
+    this.clearBotTimer();
+    this.botKey = key;
+    const turnId = game.turnId;
+    const delay = this.deps.limits.botMoveMs * (0.6 + 0.8 * this.rand());
+    this.botTimer = setTimeout(() => {
+      this.botTimer = null;
+      void this.enqueue(async () => {
+        if (this.closed || this.paused || !this.game || this.game.turnId !== turnId) return;
+        await this.runBots(turnId);
+        await this.settle();
+      });
+    }, delay);
+    this.botTimer.unref?.();
+  }
+
+  private async runBots(turnId: number): Promise<void> {
+    for (const seat of this.pendingSeats()) {
+      const rec = this.seatRec(seat);
+      const game = this.game;
+      if (!rec?.bot || !game || game.turnId !== turnId) continue;
+      if (!this.pendingSeats().includes(seat)) continue;
+      const move = botFor(rec.bot).move(viewFor(game, seat), this.rand);
+      if (!move) continue;
+      const err = await this.apply(toAction(move, seat, this.deps.now()));
+      if (err) {
+        // A bot must never stall the table: log it and let the deadline fallback handle the seat.
+        this.log.error({ seq: this.seq, seat, code: err.code }, 'bot move rejected');
+      }
+    }
+  }
+
   /** After anything changed: re-evaluate pause and timers. */
   private async settle(): Promise<void> {
     await this.updatePause();
     this.armTimer();
+    this.armBots();
   }
 
   /** Re-arm timers after a restart (the state was rebuilt from the database). */
@@ -648,7 +781,12 @@ export class Room {
     this.game = opts.state;
     this.actionSeq = opts.actionSeq;
     this.status = opts.state.phase.t === 'gameOver' ? 'finished' : 'playing';
-    this.members = opts.members.map((s, i) => ({ ...this.newRec(s.id, s.name, null), seat: i }));
+    this.members = opts.members.map((s, i) => {
+      const rec = { ...this.newRec(s.id, s.name, null), seat: i };
+      const level = s.id.startsWith(BOT_PREFIX) ? s.id.split(':')[1] : undefined;
+      if (level === 'random' || level === 'heuristic') rec.bot = level;
+      return rec;
+    });
     this.hostId = this.rec(opts.hostId) ? opts.hostId : (this.members[0]?.id ?? opts.hostId);
     await this.settle();
   }
@@ -689,9 +827,10 @@ export class Room {
       id: m.id,
       name: m.name,
       ready: m.ready,
-      connected: m.conn !== null,
+      connected: m.conn !== null || m.bot !== null,
       away: m.away,
       seat: m.seat,
+      ...(m.bot && { bot: m.bot }),
     };
   }
 

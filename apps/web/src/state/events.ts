@@ -37,6 +37,7 @@ export function applyEvent(view: RoomView, e: WireEvent): RoomView {
                 ...(e.ready !== undefined && { ready: e.ready }),
                 ...(e.connected !== undefined && { connected: e.connected }),
                 ...(e.away !== undefined && { away: e.away }),
+                ...(e.bot !== undefined && { bot: e.bot }),
               }
             : m,
         ),

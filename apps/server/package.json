@@ -8,6 +8,7 @@
     "typecheck": "tsc -p tsconfig.json"
   },
   "dependencies": {
+    "@skull-king/bots": "workspace:*",
     "@skull-king/engine": "workspace:*",
     "@skull-king/protocol": "workspace:*",
     "drizzle-orm": "^0.45.4",
