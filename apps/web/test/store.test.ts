@@ -6,7 +6,17 @@ const view = (): RoomView => ({
   code: 'ABCDE',
   hostId: 'a',
   status: 'lobby',
-  members: [{ id: 'a', name: 'A', ready: false, connected: true, away: false, seat: null }],
+  members: [
+    {
+      id: 'a',
+      name: 'A',
+      avatar: 'bendt',
+      ready: false,
+      connected: true,
+      away: false,
+      seat: null,
+    },
+  ],
   config: {
     scoring: 'classic',
     cards: { tigress: false, loot: false, kraken: false, whale: false },
@@ -30,7 +40,15 @@ const joined = (seq: number, id: string): ServerMessage => ({
   seq,
   payload: {
     e: 'memberJoined',
-    member: { id, name: id, ready: false, connected: true, away: false, seat: null },
+    member: {
+      id,
+      name: id,
+      avatar: 'harry',
+      ready: false,
+      connected: true,
+      away: false,
+      seat: null,
+    },
   },
 });
 
@@ -69,7 +87,7 @@ describe('store', () => {
       v: 1,
       type: 'event',
       seq: 2,
-      payload: { e: 'chat', from: 'a', name: 'A', text: 'ahoy', at: 1 },
+      payload: { e: 'chat', from: 'a', name: 'A', avatar: 'bendt', text: 'ahoy', at: 1 },
     });
     expect(useStore.getState().chat[0]?.text).toBe('ahoy');
     handle({ v: 1, type: 'error', payload: { code: 'illegalCard', message: 'nope' } });

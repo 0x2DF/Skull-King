@@ -112,7 +112,9 @@ describe('sound cues', () => {
   it('tells a won trick from a lost one and ignores your own chat', () => {
     expect(cueFor(view, { e: 'trickWon', trick: 0, winner: 0 })).toBe('win');
     expect(cueFor(view, { e: 'trickWon', trick: 0, winner: null })).toBe('trick');
-    expect(cueFor(view, { e: 'chat', from: 'a', name: 'A', text: 'hi', at: 0 })).toBeNull();
+    expect(
+      cueFor(view, { e: 'chat', from: 'a', name: 'A', avatar: 'bendt', text: 'hi', at: 0 }),
+    ).toBeNull();
   });
 });
 

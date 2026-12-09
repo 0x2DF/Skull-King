@@ -86,7 +86,9 @@ export class RoomRegistry {
     let state: GameState;
     if (u.snapshot) state = u.snapshot.state;
     else {
-      const created = createGame(g.config, g.seats, g.seed);
+      // Only what the engine knows about a seat: the stored one also carries the face.
+      const seats = g.seats.map(({ id, name }) => ({ id, name }));
+      const created = createGame(g.config, seats, g.seed);
       if (isError(created)) {
         this.opts.log.error({ gameId: g.id, err: created.message }, 'cannot recreate game');
         return null;

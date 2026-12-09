@@ -62,6 +62,7 @@ const room = (over: Partial<RoomView> = {}): RoomView => ({
   members: ['a', 'b', 'c'].map((id, i) => ({
     id,
     name: ['Ann', 'Bob', 'Cy'][i] as string,
+    avatar: (['bendt', 'harry', 'rosie'] as const)[i]!,
     ready: false,
     connected: true,
     away: false,
@@ -129,10 +130,40 @@ describe('Lobby', () => {
   it('sends the whole config when the host changes a timeout', () => {
     useStore.setState({ view: room() });
     render(<Lobby />);
-    fireEvent.change(screen.getByLabelText('Turn time'), { target: { value: '30000' } });
+    // The third of the slider's four stops.
+    fireEvent.change(screen.getByLabelText('Turn time'), { target: { value: '2' } });
     expect(sent[0]).toEqual([
       'setConfig',
       { config: { ...config, timeouts: { ...config.timeouts, playMs: 30000 } } },
+    ]);
+  });
+  it('crowns the host and lets you swap your face for a free one', () => {
+    useStore.setState({ view: room() });
+    render(<Lobby />);
+    expect(screen.getAllByRole('img', { name: 'Host' })).toHaveLength(1);
+    // Only your own face can be clicked.
+    fireEvent.click(screen.getByRole('button', { name: 'Change your face' }));
+    const picker = screen.getByRole('group', { name: 'Choose your face' });
+    expect(picker.querySelectorAll('button')).toHaveLength(7);
+    expect(screen.queryByRole('button', { name: 'Harry' })).toBeNull(); // Bob wears it
+    fireEvent.click(screen.getByRole('button', { name: 'Jolly Roger' }));
+    expect(sent).toEqual([['setAvatar', { avatar: 'jolly-roger' }]]);
+    expect(screen.queryByRole('group', { name: 'Choose your face' })).toBeNull();
+  });
+  it('shows each sender’s face in the chat, even one who has left', () => {
+    useStore.setState({
+      view: room(),
+      chat: [
+        { from: 'b', name: 'Bob', avatar: 'alyra', text: 'ahoy', at: 1 },
+        { from: 'gone', name: 'Dee', avatar: 'sirena', text: 'bye', at: 2 },
+      ],
+    });
+    const { container } = render(<Lobby />);
+    const faces = [...container.querySelectorAll<HTMLElement>('.chat .portrait')];
+    // Bob's face as it is now, then the one Dee left with.
+    expect(faces.map((f) => f.style.backgroundImage)).toEqual([
+      'url("/avatars/harry.webp")',
+      'url("/avatars/sirena.webp")',
     ]);
   });
   it('needs 3 players to start', () => {
@@ -149,6 +180,15 @@ describe('Final and summary', () => {
     const names = [...container.querySelectorAll('.ranking .name')].map((n) => n.textContent);
     expect(names).toEqual(['Ann', 'Cy', 'Bob']);
     expect(container.querySelectorAll('polyline')).toHaveLength(3);
+    expect(screen.getByRole('heading', { name: 'Score board' })).toBeTruthy();
+    expect(container.querySelectorAll('.ranking .portrait')).toHaveLength(3);
+    expect(container.querySelectorAll('.legend .portrait')).toHaveLength(3);
+    const marks = (kind: string) =>
+      [...container.querySelectorAll(`.${kind}-marker`)].map((m) => Number(m.textContent));
+    expect(marks('round')).toEqual([0, 1, 2]);
+    const points = marks('point');
+    expect(points).toContain(0);
+    expect(points).toEqual([...points].sort((a, b) => a - b));
     fireEvent.click(screen.getByText('Back to home'));
     expect(useStore.getState().view).toBeNull();
   });
@@ -230,11 +270,35 @@ describe('Lobby: special cards and rules', () => {
     expect((screen.getByLabelText(/Cannonball/) as HTMLInputElement).disabled).toBe(true);
     fireEvent.change(screen.getByDisplayValue('Classic'), { target: { value: 'rascal' } });
     expect(sent[2]).toEqual(['setConfig', { config: { ...config, scoring: 'rascal' } }]);
-    fireEvent.change(screen.getByLabelText('Rounds'), { target: { value: 'whirlpool' } });
+    fireEvent.click(screen.getByRole('radio', { name: /Whirlpool/ }));
     expect(sent[3]).toEqual([
       'setConfig',
       { config: { ...config, handSizes: [9, 9, 7, 7, 5, 5, 3, 3, 1, 1] } },
     ]);
+  });
+  it('turns every special card on or off at once', () => {
+    useStore.setState({ view: room() });
+    render(<Lobby />);
+    fireEvent.click(screen.getByLabelText('All special cards'));
+    const cards = { tigress: true, loot: true, kraken: true, whale: true };
+    expect(sent).toEqual([['setConfig', { config: { ...config, cards } }]]);
+  });
+  it('marks the readiness button and flips it', () => {
+    useStore.setState({ view: room() });
+    render(<Lobby />);
+    const ready = screen.getByRole('button', { name: 'Toggle ready' });
+    expect(ready.getAttribute('aria-pressed')).toBe('false');
+    fireEvent.click(ready);
+    expect(sent).toEqual([['ready', { ready: true }]]);
+  });
+  it('copies the invite link from beside the room code', () => {
+    const writeText = vi.fn(() => Promise.resolve());
+    vi.stubGlobal('navigator', { clipboard: { writeText } });
+    useStore.setState({ view: room() });
+    render(<Lobby />);
+    fireEvent.click(screen.getByRole('button', { name: 'Copy invite link' }));
+    expect(writeText).toHaveBeenCalledWith(expect.stringMatching(/#ABCDE$/));
+    vi.unstubAllGlobals();
   });
   it('lets only the host change them', () => {
     useStore.setState({ view: room({ you: { id: 'b', seat: 1, muted: [] } }) });
@@ -312,6 +376,7 @@ describe('Lobby: bots', () => {
         {
           id: 'bot:random:1',
           name: 'Salty Pete',
+          avatar: 'sirena' as const,
           ready: true,
           connected: true,
           away: false,

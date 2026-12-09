@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import type {
+  Avatar,
   ClientMessageType,
   ClientPayload,
   RoomView,
@@ -13,6 +14,7 @@ import { describeEvent } from './log.ts';
 export interface ChatLine {
   from: string;
   name: string;
+  avatar: Avatar;
   text: string;
   at: number;
 }

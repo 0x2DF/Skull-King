@@ -5,7 +5,9 @@
   "type": "module",
   "scripts": {
     "build": "node src/cards.ts",
-    "banners": "node src/banners.ts"
+    "banners": "node src/banners.ts",
+    "board": "node src/board.ts",
+    "avatars": "node src/avatars.ts"
   },
   "devDependencies": {
     "sharp": "^0.34"

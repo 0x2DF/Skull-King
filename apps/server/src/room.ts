@@ -1,4 +1,4 @@
-import { randomBytes, randomUUID } from 'node:crypto';
+import { randomBytes, randomInt, randomUUID } from 'node:crypto';
 import { botFor, toAction, type Rng } from '@skull-king/bots';
 import {
   createGame,
@@ -17,9 +17,11 @@ import {
   type Seat,
 } from '@skull-king/engine';
 import {
+  AVATARS,
   errorMsg,
   eventMsg,
   snapshotMsg,
+  type Avatar,
   type ClientMessage,
   type BotLevel,
   type ErrorCode,
@@ -31,7 +33,7 @@ import {
   type WireEvent,
 } from '@skull-king/protocol';
 import type { Metrics } from './metrics.ts';
-import type { GamePersistence, Log } from './persistence.ts';
+import type { GamePersistence, Log, StoredSeat } from './persistence.ts';
 import { toReplay, type ReplayArchive } from './replays.ts';
 
 export interface Connection {
@@ -84,6 +86,7 @@ export interface RoomDeps {
 interface MemberRec {
   id: string;
   name: string;
+  avatar: Avatar;
   ready: boolean;
   conn: Connection | null;
   seat: number | null;
@@ -112,8 +115,8 @@ const NOOP: WireEvent = { e: 'noop' };
 
 export const defaultRoomConfig = (): RoomConfig => ({
   scoring: 'classic',
-  cards: { tigress: false, loot: false, kraken: false, whale: false },
-  pirateAbilities: false,
+  cards: { tigress: true, loot: true, kraken: true, whale: true },
+  pirateAbilities: true,
   cannon: false,
   timeouts: { bidMs: 30_000, playMs: 20_000, abilityMs: 20_000 },
 });
@@ -246,10 +249,23 @@ export class Room {
     rec?.conn?.send(snapshotMsg(this.seq, this.snapshot(rec)));
   }
 
-  private newRec(id: string, name: string, conn: Connection | null): MemberRec {
+  /** A random face nobody in the room is wearing (there are more faces than places). */
+  private freeAvatar(): Avatar {
+    const taken = new Set(this.members.map((m) => m.avatar));
+    const free = AVATARS.filter((a) => !taken.has(a));
+    return free[randomInt(free.length)] as Avatar;
+  }
+
+  private newRec(
+    id: string,
+    name: string,
+    conn: Connection | null,
+    avatar = this.freeAvatar(),
+  ): MemberRec {
     return {
       id,
       name,
+      avatar,
       ready: false,
       conn,
       seat: null,
@@ -360,6 +376,7 @@ export class Room {
           e: 'chat',
           from: sessionId,
           name: rec.name,
+          avatar: rec.avatar,
           text: msg.payload.text,
           at: this.deps.now(),
         };
@@ -383,6 +400,16 @@ export class Room {
         rec.ready = msg.payload.ready;
         this.emit({ e: 'memberUpdated', id: sessionId, ready: rec.ready });
         break;
+      case 'setAvatar': {
+        if (this.status !== 'lobby') return fail('wrongPhase', 'the game has already started');
+        const { avatar } = msg.payload;
+        if (avatar === rec.avatar) break;
+        if (this.members.some((m) => m.avatar === avatar))
+          return fail('avatarTaken', 'someone else is wearing that face');
+        rec.avatar = avatar;
+        this.emit({ e: 'memberUpdated', id: sessionId, avatar });
+        break;
+      }
       case 'setConfig': {
         if (sessionId !== this.hostId) return fail('notHost', 'only the host can change settings');
         if (this.status !== 'lobby') return fail('wrongPhase', 'the game has already started');
@@ -515,7 +542,8 @@ export class Room {
       roomConfig: this.config,
       config,
       seed,
-      seats,
+      // The faces are stored with the seats so that they survive a restart.
+      seats: this.members.map((m): StoredSeat => ({ id: m.id, name: m.name, avatar: m.avatar })),
       at: this.deps.now(),
     });
     await this.apply({ t: 'start', now: this.deps.now() });
@@ -788,18 +816,20 @@ export class Room {
     gameId: string;
     state: GameState;
     actionSeq: number;
-    members: Seat[];
+    members: StoredSeat[];
     hostId: string;
   }): Promise<void> {
     this.gameId = opts.gameId;
     this.game = opts.state;
     this.actionSeq = opts.actionSeq;
     this.status = opts.state.phase.t === 'gameOver' ? 'finished' : 'playing';
-    this.members = opts.members.map((s, i) => {
-      const rec = { ...this.newRec(s.id, s.name, null), seat: i };
+    this.members = [];
+    // One at a time: a seat with no stored face needs to know which ones are taken.
+    opts.members.forEach((s, i) => {
+      const rec = { ...this.newRec(s.id, s.name, null, s.avatar), seat: i };
       const level = s.id.startsWith(BOT_PREFIX) ? s.id.split(':')[1] : undefined;
       if (level === 'random' || level === 'heuristic') rec.bot = level;
-      return rec;
+      this.members.push(rec);
     });
     this.hostId = this.rec(opts.hostId) ? opts.hostId : (this.members[0]?.id ?? opts.hostId);
     await this.settle();
@@ -840,6 +870,7 @@ export class Room {
     return {
       id: m.id,
       name: m.name,
+      avatar: m.avatar,
       ready: m.ready,
       connected: m.conn !== null || m.bot !== null,
       away: m.away,

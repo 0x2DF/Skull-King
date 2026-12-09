@@ -7,6 +7,22 @@ export const ROOM_CODE_LENGTH = 5;
 export const MAX_NAME_LENGTH = 20;
 export const MAX_CHAT_LENGTH = 200;
 
+/** The faces players can wear (the web app has a picture for each). No two in a room share one. */
+export const AVATARS = [
+  'skull-king',
+  'bendt',
+  'harry',
+  'juanita',
+  'rascal',
+  'rosie',
+  'tigress',
+  'alyra',
+  'sirena',
+  'jolly-roger',
+] as const;
+export const avatarSchema = z.enum(AVATARS);
+export type Avatar = z.infer<typeof avatarSchema>;
+
 const name = z.string().trim().min(1).max(MAX_NAME_LENGTH);
 const code = z
   .string()
@@ -65,6 +81,7 @@ export const clientMessageSchema = z.discriminatedUnion('type', [
   env('leaveRoom', empty),
   env('setConfig', z.strictObject({ config: roomConfigSchema })),
   env('ready', z.strictObject({ ready: z.boolean() })),
+  env('setAvatar', z.strictObject({ avatar: avatarSchema })),
   env('addBot', z.strictObject({ level: botLevelSchema })),
   env('start', empty),
   env('bid', z.strictObject({ n: z.number().int().min(0).max(20) })),

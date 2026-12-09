@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState, type KeyboardEvent } from 'react';
+import { useCallback, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react';
 import { cardKind, type CardId } from '@skull-king/engine';
 import { useStore } from '../state/store.ts';
 import { useGameKeys } from '../hooks.ts';
@@ -43,14 +43,26 @@ export function Hand() {
 
   return (
     <>
-      <div className="hand" ref={hand} role="group" aria-label="Your hand" onKeyDown={onKey}>
-        {game.hand.map((c) => (
-          <CardView
+      <div
+        className={`hand fan ${myTurn ? 'turn' : 'waiting'}`}
+        ref={hand}
+        role="group"
+        aria-label="Your hand"
+        onKeyDown={onKey}
+      >
+        {game.hand.map((c, i) => (
+          <div
+            className="hand-slot"
             key={c}
-            card={c}
-            dimmed={!myTurn || !game.legal.includes(c)}
-            onClick={() => play(c)}
-          />
+            // Distance from the middle of the hand, which sets the tilt of the fan.
+            style={{ '--off': i - (game.hand.length - 1) / 2 } as CSSProperties}
+          >
+            <CardView
+              card={c}
+              dimmed={!myTurn || !game.legal.includes(c)}
+              onClick={() => play(c)}
+            />
+          </div>
         ))}
       </div>
       {pickTigress !== null && (
