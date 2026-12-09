@@ -1,7 +1,11 @@
 import type { AbilityPayload, Action, CardId, GameView, Load } from '@skull-king/engine';
 
-export type BotLevel = 'random' | 'heuristic';
-export const BOT_LEVELS: readonly BotLevel[] = ['random', 'heuristic'];
+/** The difficulties a host can pick in the lobby, easiest first. */
+export type BotLevel = 'easy' | 'medium';
+export const BOT_LEVELS: readonly BotLevel[] = ['easy', 'medium'];
+
+/** Every bot there is: the lobby levels plus the random bot that stress-tests the engine. */
+export type BotKind = BotLevel | 'random';
 
 /** A decision, without the seat or the clock: the caller turns it into an engine action. */
 export type BotMove =
@@ -19,7 +23,7 @@ export type Rng = () => number;
  * when the game is not waiting for this seat.
  */
 export interface Bot {
-  readonly level: BotLevel;
+  readonly level: BotKind;
   move(view: GameView, rng: Rng): BotMove | null;
 }
 

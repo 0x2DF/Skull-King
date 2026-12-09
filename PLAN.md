@@ -255,9 +255,11 @@ bot move ───┘
 
 ## 7. Bots (`packages/bots`)
 - `Bot.bid(view)` and `Bot.play(view, legal)` receive only the redacted view, so bots can't cheat.
-- **Two levels:**
-  - **Random:** picks a uniformly random legal move and bid.
-  - **Heuristic:** estimates the chance of winning a trick per card (special cards, high trumps, length in a suit), then bids the rounded expected number of tricks. When playing: if you still need tricks, win as cheaply as possible; otherwise dump your highest losing card or an Escape.
+- **Lobby difficulties** (M9 adds Hard):
+  - **Easy:** Medium's judgement with a careless streak: about 30% of bids are off by one, about 20% of plays are a random legal card, and it never risks a pirate ability (no wager, keeps its bid, the lead and Bendt's draw).
+  - **Medium** (was "heuristic"): estimates the chance of winning a trick per card (special cards, high trumps, length in a suit), then bids the rounded expected number of tricks. When playing: if you still need tricks, win as cheaply as possible; otherwise dump your highest losing card or an Escape.
+  - **Hard** (M9): counts cards, infers opponents' hands from bids and revealed voids, and picks the move with the best expected round score by simulating sampled deals. Skull King is a game of hidden information for 3–8 players, so "perfect play" cannot be computed; this is the strongest practical approach.
+- **Random** picks a uniformly random legal move. It is not offered in the lobby; it stress-tests the engine in tests and `tools/sim`.
 - `tools/sim` runs 10k bot games per CI run on `main`. It fails the build on any engine exception, stalled game or broken invariant.
 
 ---
@@ -298,10 +300,13 @@ bot move ───┘
 | **M6** | Bots | Random and heuristic bots, add bot to lobby, bot replaces a kicked seat |
 | **M7** | Polish | Stats and replays from the action log, mobile layout, accessibility, sound, art |
 | **M8** | Deploy | Deploy, monitoring, backups |
+| **M9** | Bot difficulties | Easy / Medium / Hard in the lobby. (1) levels and plumbing; (2) a shared knowledge module (unseen cards, voids, Juanita/Bendt memory) and a smarter Medium; (3) the Hard bot: sampled deals weighted by how well they explain each bid, rollouts scored with `scoreRound`, a fixed seeded budget with a wall-clock cap; (4) tuning with a round-robin ladder in `tools/sim`: Hard > Medium > Easy > Random by clear margins |
 
 **M5 rulings** (where the rulebook is silent): Bendt draws two random undealt cards, and the ability is skipped when fewer than two are undealt (likewise Juanita when none are). A Loot alliance needs both players to hit their bid exactly, in Rascal scoring too, and its +20 then scales like any bonus. A Rascal-pirate wager is won or lost on an exact bid under either scoring mode. Cannonball/Grapeshot choices stay hidden from everyone, their owner included, until all have chosen. Hand-size presets are `HAND_SIZE_PRESETS` in the engine (Whirlpool is read as two rounds each of 9, 7, 5, 3, 1).
 
-**M6 notes:** a bot is a room member with no socket; its seat id is `bot:<level>:<hex>`, which is how a restarted server recognises bot seats. Bots count toward the 3-player minimum, never make a game "present" (a table of bots and no human still pauses), and move after a short pause (`botMoveMs`). Kicking a human mid-game hands the seat to a heuristic bot, and any missed deadline is now played by the heuristic bot instead of "first legal card". `pnpm sim --bots` plays heuristic against random bots and reports mean scores.
+**M6 notes:** a bot is a room member with no socket; its seat id is `bot:<level>:<hex>`, which is how a restarted server recognises bot seats. Bots count toward the 3-player minimum, never make a game "present" (a table of bots and no human still pauses), and move after a short pause (`botMoveMs`). Kicking a human mid-game hands the seat to a Medium bot, and any missed deadline is now played by the Medium bot instead of "first legal card". `pnpm sim --bots` plays the bot levels against each other and reports mean scores.
+
+**M9 notes:** bot seats saved before difficulties existed (`bot:heuristic:…`, `bot:random:…`) are restored as Medium and Easy. The protocol version is unchanged: a stale client asking for a `heuristic` or `random` bot gets a validation error for that one message only.
 
 **M7 notes:** a replay is `{config, seats, seed, actions}` from `GET /api/replays/:id`, re-run in the browser by the shared engine and linked as `#replay=<gameId>` from the final scoreboard. It is served only for finished games (the seed reveals every hand), to anyone with the link, with session ids replaced by seat numbers. Without a database the server keeps the last 100 finished games in memory. No engine version is stored, so a rules change can make an old replay unplayable, which the viewer reports. Stats are per game, computed from the round history; there are no cross-game player stats. Sounds are synthesised in the browser. Number cards carry a suit badge with its own shape and colour.
 

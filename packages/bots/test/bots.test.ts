@@ -9,7 +9,15 @@ import {
   type GameConfig,
   type GameState,
 } from '@skull-king/engine';
-import { asked, botFor, seededRng, toAction, winChance, type BotLevel } from '../src/index.ts';
+import {
+  asked,
+  botFor,
+  seededRng,
+  storedBotLevel,
+  toAction,
+  winChance,
+  type BotKind,
+} from '../src/index.ts';
 
 const FULL: Partial<GameConfig> = {
   cards: { tigress: true, loot: true, kraken: true, whale: true },
@@ -17,7 +25,7 @@ const FULL: Partial<GameConfig> = {
 };
 
 /** Plays a whole game; `levels[seat]` picks each seat's bot. Returns the final state. */
-function play(levels: BotLevel[], seed: number, config: Partial<GameConfig> = {}): GameState {
+function play(levels: BotKind[], seed: number, config: Partial<GameConfig> = {}): GameState {
   const n = levels.length;
   const seats = levels.map((_, i) => ({ id: `b${i}`, name: `B${i}` }));
   const created = createGame({ ...defaultConfig(n), ...config }, seats, `bots-${seed}`);
@@ -36,7 +44,7 @@ function play(levels: BotLevel[], seed: number, config: Partial<GameConfig> = {}
     }
     let moved = false;
     for (let seat = 0; seat < n && !moved; seat++) {
-      const move = botFor(levels[seat] as BotLevel).move(viewFor(s, seat), rng);
+      const move = botFor(levels[seat] as BotKind).move(viewFor(s, seat), rng);
       if (!move) continue;
       s = step(s, toAction(move, seat, 0));
       moved = true;
@@ -49,7 +57,7 @@ function play(levels: BotLevel[], seed: number, config: Partial<GameConfig> = {}
 }
 
 describe('bots only make legal moves', () => {
-  for (const level of ['random', 'heuristic'] as const) {
+  for (const level of ['random', 'easy', 'medium'] as const) {
     it(`${level}: base game and every card and rule`, () => {
       for (let seed = 1; seed <= 12; seed++) {
         play(Array([3, 4, 5, 6, 8][seed % 5]).fill(level), seed);
@@ -75,27 +83,50 @@ describe('bots see only their own view', () => {
     const r = reduce(created, { t: 'start', now: 0 });
     if ('error' in r) throw new Error('start');
     expect(asked(viewFor(r.state, 'spectator'))).toBeNull();
-    expect(botFor('heuristic').move(viewFor(r.state, 'spectator'), seededRng(1))).toBeNull();
+    expect(botFor('medium').move(viewFor(r.state, 'spectator'), seededRng(1))).toBeNull();
     expect(asked(viewFor(r.state, 0))).toBe('bid');
   });
 });
 
-describe('heuristic bot', () => {
+/** Mean score per seat for each level over a run of four-player games. */
+function meanScores(levels: BotKind[], seeds: number): Partial<Record<BotKind, number>> {
+  const totals: Partial<Record<BotKind, { score: number; seats: number }>> = {};
+  for (let seed = 100; seed < 100 + seeds; seed++) {
+    const s = play(levels, seed, seed % 2 ? FULL : {});
+    s.scores.forEach((score, i) => {
+      const t = (totals[levels[i] as BotKind] ??= { score: 0, seats: 0 });
+      t.score += score;
+      t.seats++;
+    });
+  }
+  return Object.fromEntries(
+    Object.entries(totals).map(([level, t]) => [level, t.score / t.seats]),
+  ) as Partial<Record<BotKind, number>>;
+}
+
+describe('medium bot', () => {
   it('values strong cards above weak ones', () => {
     expect(winChance(68)).toBeGreaterThan(winChance(62)); // Skull King over a pirate
     expect(winChance(62)).toBeGreaterThan(winChance(56)); // pirate over a Roger 14
     expect(winChance(56)).toBeGreaterThan(winChance(43)); // Roger 14 over Roger 1
     expect(winChance(57)).toBe(0); // escape
   });
-  it('beats random bots over many games', () => {
-    const totals = { heuristic: 0, random: 0 };
-    let games = 0;
-    for (let seed = 100; seed < 140; seed++) {
-      const levels: BotLevel[] = ['heuristic', 'random', 'heuristic', 'random'];
-      const s = play(levels, seed, seed % 2 ? FULL : {});
-      s.scores.forEach((score, i) => (totals[levels[i] as BotLevel] += score));
-      games++;
-    }
-    expect(totals.heuristic / (games * 2)).toBeGreaterThan(totals.random / (games * 2));
+});
+
+describe('difficulty levels', () => {
+  it('rank random < easy < medium over many games', () => {
+    const easy = meanScores(['easy', 'random', 'easy', 'random'], 40);
+    expect(easy.easy).toBeGreaterThan(easy.random as number);
+    const medium = meanScores(['medium', 'easy', 'medium', 'easy'], 40);
+    expect(medium.medium).toBeGreaterThan(medium.easy as number);
+  });
+
+  it('map stored seat levels, including those saved before difficulties', () => {
+    expect(storedBotLevel('easy')).toBe('easy');
+    expect(storedBotLevel('medium')).toBe('medium');
+    expect(storedBotLevel('random')).toBe('easy');
+    expect(storedBotLevel('heuristic')).toBe('medium');
+    expect(storedBotLevel('nonsense')).toBeNull();
+    expect(storedBotLevel(undefined)).toBeNull();
   });
 });

@@ -56,11 +56,11 @@ interface Option {
 }
 
 /**
- * Bids the rounded expected number of tricks. Plays to hit the bid: win as cheaply as possible
+ * The Medium bot. Bids the rounded expected number of tricks. Plays to hit the bid: win as cheaply as possible
  * while tricks are still needed, dump the most dangerous card that loses otherwise.
  */
-export const heuristicBot: Bot = {
-  level: 'heuristic',
+export const mediumBot: Bot = {
+  level: 'medium',
   move(view: GameView, rng: Rng): BotMove | null {
     const me = view.viewer;
     const ask = asked(view);

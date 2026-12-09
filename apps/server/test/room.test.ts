@@ -52,7 +52,7 @@ describe('faces', () => {
   it('gives everyone in a full room, bots included, a different face', async () => {
     const h = mk();
     await joinAll(h);
-    for (let i = 0; i < 5; i++) await send(h, 'p0', msg('addBot', { level: 'random' }));
+    for (let i = 0; i < 5; i++) await send(h, 'p0', msg('addBot', { level: 'easy' }));
     const faces = (await viewOf(h, 'p0')).members.map((m) => m.avatar);
     expect(faces).toHaveLength(8);
     expect(new Set(faces).size).toBe(8);

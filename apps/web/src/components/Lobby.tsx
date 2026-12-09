@@ -1,11 +1,19 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { HAND_SIZE_PRESETS, type HandSizePreset } from '@skull-king/engine';
-import { AVATARS, type Avatar, type BotLevel, type RoomConfig } from '@skull-king/protocol';
+import {
+  AVATARS,
+  BOT_LEVELS,
+  type Avatar,
+  type BotLevel,
+  type RoomConfig,
+} from '@skull-king/protocol';
 import { artUrl } from '../cards.ts';
 import { useStore } from '../state/store.ts';
 import { Portrait } from './Portrait.tsx';
 import { Chat } from './SidePanel.tsx';
 import { SoundToggle } from './SoundToggle.tsx';
+
+const BOT_LABELS: Record<BotLevel, string> = { easy: 'Easy', medium: 'Medium' };
 
 type RoundChoice = HandSizePreset | 'standard';
 
@@ -324,7 +332,7 @@ export function Lobby() {
   const view = useStore((s) => s.view);
   const send = useStore((s) => s.send);
   const leave = useStore((s) => s.leave);
-  const [botLevel, setBotLevel] = useState<BotLevel>('heuristic');
+  const [botLevel, setBotLevel] = useState<BotLevel>('medium');
   const [picking, setPicking] = useState(false);
   if (!view) return null;
   const host = view.hostId === view.you.id;
@@ -370,7 +378,7 @@ export function Lobby() {
                 </span>
                 <span className="member-name">
                   {m.name}
-                  {m.bot && ` (bot, ${m.bot})`}
+                  {m.bot && ` (bot, ${BOT_LABELS[m.bot] ?? m.bot})`}
                   {m.id === view.you.id && ' (you)'}
                   {!m.connected && ' — disconnected'}
                 </span>
@@ -402,8 +410,11 @@ export function Lobby() {
               <label>
                 Bot level
                 <select value={botLevel} onChange={(e) => setBotLevel(e.target.value as BotLevel)}>
-                  <option value="heuristic">Heuristic</option>
-                  <option value="random">Random</option>
+                  {BOT_LEVELS.map((level) => (
+                    <option key={level} value={level}>
+                      {BOT_LABELS[level]}
+                    </option>
+                  ))}
                 </select>
               </label>
               <button

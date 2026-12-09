@@ -1,5 +1,5 @@
 import { randomBytes, randomInt, randomUUID } from 'node:crypto';
-import { botFor, toAction, trashTalk, type Rng } from '@skull-king/bots';
+import { botFor, storedBotLevel, toAction, trashTalk, type Rng } from '@skull-king/bots';
 import {
   createGame,
   defaultHandSizes,
@@ -427,14 +427,14 @@ export class Room {
           target.kicked = true;
           target.away = false;
           target.conn = null;
-          target.bot = 'heuristic';
+          target.bot = 'medium';
           this.deps.onMemberRemoved(target.id);
           this.emit({
             e: 'memberUpdated',
             id: target.id,
             connected: true,
             away: false,
-            bot: 'heuristic',
+            bot: 'medium',
           });
         }
         conn?.close();
@@ -774,7 +774,7 @@ export class Room {
   }
 
   /**
-   * A deadline passed: move for every seat the game is waiting on, using the heuristic bot.
+   * A deadline passed: move for every seat the game is waiting on, using the Medium bot.
    * If that makes no progress, the engine's own fallback (bid 0, lowest card) takes over.
    */
   private async autoPlay(turnId: number): Promise<RuleError | null> {
@@ -782,7 +782,7 @@ export class Room {
       const game = this.game;
       if (!game || game.turnId !== turnId) break;
       if (!this.pendingSeats().includes(seat)) continue;
-      const move = botFor('heuristic').move(viewFor(game, seat), this.rand);
+      const move = botFor('medium').move(viewFor(game, seat), this.rand);
       if (move) await this.apply(toAction(move, seat, this.deps.now()));
     }
     if (this.game && this.game.turnId === turnId) {
@@ -862,8 +862,8 @@ export class Room {
     // One at a time: a seat with no stored face needs to know which ones are taken.
     opts.members.forEach((s, i) => {
       const rec = { ...this.newRec(s.id, s.name, null, s.avatar), seat: i };
-      const level = s.id.startsWith(BOT_PREFIX) ? s.id.split(':')[1] : undefined;
-      if (level === 'random' || level === 'heuristic') rec.bot = level;
+      const level = s.id.startsWith(BOT_PREFIX) ? storedBotLevel(s.id.split(':')[1]) : null;
+      if (level) rec.bot = level;
       this.members.push(rec);
     });
     this.hostId = this.rec(opts.hostId) ? opts.hostId : (this.members[0]?.id ?? opts.hostId);
