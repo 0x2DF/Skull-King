@@ -16,10 +16,12 @@ import { Metrics } from './metrics.ts';
 import { QueuedPersistence, WriteQueue, silentLog, type Log } from './persistence.ts';
 import { TokenBucket } from './ratelimit.ts';
 import { RoomRegistry } from './registry.ts';
+import { ReplayArchive } from './replays.ts';
 import { defaultRoomConfig, MAX_ROOM_MEMBERS, type Connection, type RoomLimits } from './room.ts';
 import { SessionStore } from './sessions.ts';
 
 export const SESSION_COOKIE = 'sk_session';
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export interface ServerOptions {
   /** Exact origins allowed to open a WebSocket. Default: same host as the request. */
@@ -84,6 +86,8 @@ export function buildServer(opts: ServerOptions = {}): SkullKingServer {
   const store = opts.store;
   const persistence = store ? new QueuedPersistence(store, queue) : null;
 
+  const archive = store ? undefined : new ReplayArchive();
+
   const app = Fastify({ logger: false });
   const sessions = new SessionStore({
     now,
@@ -98,6 +102,7 @@ export function buildServer(opts: ServerOptions = {}): SkullKingServer {
     metrics,
     log,
     persist: persistence,
+    ...(archive && { archive }),
     ...(opts.roundEndMs !== undefined && { roundEndMs: opts.roundEndMs }),
     ...(opts.limits && { limits: opts.limits }),
   });
@@ -120,6 +125,14 @@ export function buildServer(opts: ServerOptions = {}): SkullKingServer {
     const issued = sessions.rotate(token) ?? sessions.create();
     void reply.header('set-cookie', cookie(issued.token));
     return { playerId: issued.session.id };
+  });
+
+  // Anyone holding the link may watch a finished game; the id is a random UUID.
+  app.get<{ Params: { id: string } }>('/api/replays/:id', async (req, reply) => {
+    const { id } = req.params;
+    if (!UUID.test(id)) return reply.code(404).send({ error: 'not found' });
+    const replay = store ? await store.loadReplay(id) : (archive?.get(id) ?? null);
+    return replay ?? reply.code(404).send({ error: 'not found' });
   });
 
   app.get('/healthz', async () => ({

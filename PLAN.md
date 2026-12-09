@@ -303,6 +303,8 @@ bot move ───┘
 
 **M6 notes:** a bot is a room member with no socket; its seat id is `bot:<level>:<hex>`, which is how a restarted server recognises bot seats. Bots count toward the 3-player minimum, never make a game "present" (a table of bots and no human still pauses), and move after a short pause (`botMoveMs`). Kicking a human mid-game hands the seat to a heuristic bot, and any missed deadline is now played by the heuristic bot instead of "first legal card". `pnpm sim --bots` plays heuristic against random bots and reports mean scores.
 
+**M7 notes:** a replay is `{config, seats, seed, actions}` from `GET /api/replays/:id`, re-run in the browser by the shared engine and linked as `#replay=<gameId>` from the final scoreboard. It is served only for finished games (the seed reveals every hand), to anyone with the link, with session ids replaced by seat numbers. Without a database the server keeps the last 100 finished games in memory. No engine version is stored, so a rules change can make an old replay unplayable, which the viewer reports. Stats are per game, computed from the round history; there are no cross-game player stats. Sounds are synthesised in the browser. Number cards carry a suit badge with its own shape and colour.
+
 ---
 
 ## 10. What we reuse from the reference projects

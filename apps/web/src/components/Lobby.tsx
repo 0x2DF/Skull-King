@@ -3,6 +3,7 @@ import { HAND_SIZE_PRESETS, type HandSizePreset } from '@skull-king/engine';
 import type { BotLevel, RoomConfig } from '@skull-king/protocol';
 import { useStore } from '../state/store.ts';
 import { Chat } from './SidePanel.tsx';
+import { SoundToggle } from './SoundToggle.tsx';
 
 const PRESET_LABELS: Record<HandSizePreset, string> = {
   evenKeeled: 'Even Keeled (2, 4, 6, 8, 10 twice)',
@@ -92,9 +93,12 @@ export function Lobby() {
 
   return (
     <main className="lobby">
-      <h2>
-        Room <span className="code-big">{view.code}</span>
-      </h2>
+      <div className="row between">
+        <h2>
+          Room <span className="code-big">{view.code}</span>
+        </h2>
+        <SoundToggle />
+      </div>
       <p className="muted">
         Invite link:{' '}
         <button className="linklike" onClick={() => void navigator.clipboard?.writeText(link)}>

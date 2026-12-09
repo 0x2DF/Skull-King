@@ -4,12 +4,14 @@ import { ROOM_CODE_ALPHABET, ROOM_CODE_LENGTH, type RoomConfig } from '@skull-ki
 import type { UnfinishedGame } from './db/store.ts';
 import { Metrics } from './metrics.ts';
 import { silentLog, type GamePersistence, type Log } from './persistence.ts';
+import type { ReplayArchive } from './replays.ts';
 import { DEFAULT_LIMITS, Room, newSeed, type RoomDeps, type RoomLimits } from './room.ts';
 
 export interface RegistryOptions {
   now?: () => number;
   roundEndMs?: number;
   persist?: GamePersistence | null;
+  archive?: ReplayArchive;
   log?: Log;
   metrics?: Metrics;
   limits?: Partial<RoomLimits>;
@@ -19,7 +21,10 @@ export interface RegistryOptions {
 export class RoomRegistry {
   private rooms = new Map<string, Room>();
   private bySession = new Map<string, string>();
-  private opts: Required<Omit<RegistryOptions, 'limits'>> & { limits: RoomLimits };
+  private opts: Required<Omit<RegistryOptions, 'limits' | 'archive'>> & {
+    limits: RoomLimits;
+    archive: ReplayArchive | undefined;
+  };
   /** When draining, no new rooms are accepted so running games can finish. */
   draining = false;
 
@@ -28,6 +33,7 @@ export class RoomRegistry {
       now: opts.now ?? Date.now,
       roundEndMs: opts.roundEndMs ?? 5000,
       persist: opts.persist ?? null,
+      archive: opts.archive,
       log: opts.log ?? silentLog,
       metrics: opts.metrics ?? new Metrics(opts.now),
       limits: { ...DEFAULT_LIMITS, ...opts.limits },
@@ -60,6 +66,7 @@ export class RoomRegistry {
         this.rooms.delete(code);
       },
       persist: this.opts.persist,
+      ...(this.opts.archive && { archive: this.opts.archive }),
       log: this.opts.log,
       metrics: this.opts.metrics,
       limits: this.opts.limits,

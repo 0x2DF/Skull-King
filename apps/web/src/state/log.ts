@@ -1,8 +1,14 @@
 import { cardLabel } from '../cards.ts';
-import type { RoomView, WireEvent } from '@skull-king/protocol';
+import type { GameEvent } from '@skull-king/engine';
+import type { Member, WireEvent } from '@skull-king/protocol';
+
+interface Names {
+  game: { seats: { name: string }[] } | null;
+  members: Member[];
+}
 
 /** One-line description of an event for the round log, or null if it isn't log-worthy. */
-export function describeEvent(view: RoomView, e: WireEvent): string | null {
+export function describeEvent(view: Names, e: WireEvent | GameEvent): string | null {
   const name = (seat: number | null) =>
     seat === null ? 'Nobody' : (view.game?.seats[seat]?.name ?? `Seat ${seat + 1}`);
   switch (e.e) {
