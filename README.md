@@ -1,7 +1,7 @@
 <a name="readme-top"></a>
 
 <p align="center">
-  <img src="docs/banner.svg" alt="Skull King Redux: bid your tricks, mind the Kraken, beware the mermaid" width="100%">
+  <img src="docs/banner.webp" alt="Skull King Redux: bid your tricks, mind the Kraken, beware the mermaid" width="100%">
 </p>
 
 <p align="center">
@@ -64,7 +64,7 @@ This is a from-scratch rebuild of the earlier [Angular/Node version](https://git
 
 <p align="right"><a href="#readme-top">back to top ↑</a></p>
 
-<p align="center"><img src="docs/banners/cards.svg" alt="The deck" width="100%"></p>
+<p align="center"><img src="docs/banners/cards.webp" alt="The deck" width="100%"></p>
 
 ## 🃏 The deck
 
@@ -107,7 +107,7 @@ Win a trick _with_ the pirate (not just capture it) and its ability triggers imm
 
 <p align="right"><a href="#readme-top">back to top ↑</a></p>
 
-<p align="center"><img src="docs/banners/rules.svg" alt="How a round goes" width="100%"></p>
+<p align="center"><img src="docs/banners/rules.webp" alt="How a round goes" width="100%"></p>
 
 ## 📜 How a round goes
 
@@ -129,7 +129,7 @@ The full rule set, including every edge case and the rulings made where the rule
 
 <p align="right"><a href="#readme-top">back to top ↑</a></p>
 
-<p align="center"><img src="docs/banners/play.svg" alt="Set sail" width="100%"></p>
+<p align="center"><img src="docs/banners/play.webp" alt="Set sail" width="100%"></p>
 
 ## ⛵ Set sail
 
@@ -181,7 +181,7 @@ With a database the server stores every action, a snapshot per round, the result
 
 <p align="right"><a href="#readme-top">back to top ↑</a></p>
 
-<p align="center"><img src="docs/banners/engine.svg" alt="Below decks" width="100%"></p>
+<p align="center"><img src="docs/banners/engine.webp" alt="Below decks" width="100%"></p>
 
 ## 🧭 Below decks
 
@@ -234,14 +234,14 @@ Property tests (fast-check) play random games with every card enabled and assert
 
 ### Card art
 
-`pnpm --filter @skull-king/assets build` regenerates `apps/web/public/cards` (small WebP) from the reference project's scans.
+`pnpm --filter @skull-king/assets build` regenerates `apps/web/public/cards` (small WebP) from the reference project's scans. `pnpm --filter @skull-king/assets banners` rebuilds the README banners, the home logo and the tab icon from those scans and the box cover in `docs/art`.
 
 <p align="right"><a href="#readme-top">back to top ↑</a></p>
 
 ## 📄 License and credits
 
 - The legacy code on the `master` branch is MIT-licensed. A license for this rewrite has not been chosen yet.
-- **Skull King** is a game by Grandpa Beck's Games. The rules implemented here follow its 2021 rulebook, and the card art in `apps/web/public/cards` comes from scans of that edition. The art belongs to its owners, is used here for private, non-commercial play, and is not covered by any license on this code.
+- **Skull King** is a game by Grandpa Beck's Games. The rules implemented here follow its 2021 rulebook, and the card art in `apps/web/public/cards` comes from scans of that edition. The box cover, and the banners and icons made from this art, are theirs too. The art belongs to its owners, is used here for private, non-commercial play, and is not covered by any license on this code.
 - Built on [Fastify](https://fastify.dev), [ws](https://github.com/websockets/ws), [React](https://react.dev), [Vite](https://vite.dev), [Zustand](https://zustand.docs.pmnd.rs), [Framer Motion](https://motion.dev), [zod](https://zod.dev), [Drizzle](https://orm.drizzle.team), [Vitest](https://vitest.dev) and [fast-check](https://fast-check.dev).
 
 <p align="center"><sub>Fair winds, and may your bids always be exact. 🏴‍☠️</sub></p>

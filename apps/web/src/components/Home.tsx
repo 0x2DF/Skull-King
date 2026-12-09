@@ -14,7 +14,7 @@ export function Home() {
 
   return (
     <main className="home">
-      <img className="logo" src="/favicon.svg" alt="" />
+      <img className="logo" src="/logo.webp" alt="" />
       <h1>Skull King</h1>
       <label>
         Your name

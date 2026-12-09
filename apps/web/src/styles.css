@@ -140,7 +140,7 @@ label {
 }
 .home {
   max-width: 380px;
-  margin-top: 10vh;
+  margin-top: 2vh;
 }
 .code {
   width: 7em;
@@ -585,8 +585,10 @@ table.scores tr.miss td:nth-child(6) {
 }
 
 .logo {
-  width: 96px;
+  width: min(220px, 60%);
   justify-self: center;
+  border-radius: 10px;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.5);
 }
 .home h1 {
   text-align: center;
