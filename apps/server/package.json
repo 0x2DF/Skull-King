@@ -1,0 +1,19 @@
+{
+  "name": "@skull-king/server",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node src/main.ts",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@skull-king/engine": "workspace:*",
+    "@skull-king/protocol": "workspace:*",
+    "fastify": "^5",
+    "ws": "^8"
+  },
+  "devDependencies": {
+    "@types/ws": "^8"
+  }
+}

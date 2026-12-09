@@ -1,0 +1,102 @@
+import type { CardId, GameEvent, GameView, SeatIdx } from '@skull-king/engine';
+import { PROTOCOL_VERSION, type RoomConfig } from './messages.ts';
+
+export type ErrorCode =
+  // Rule errors from the engine
+  | 'wrongPhase'
+  | 'notYourTurn'
+  | 'badSeat'
+  | 'invalidBid'
+  | 'alreadyBid'
+  | 'cardNotInHand'
+  | 'illegalCard'
+  | 'tigressChoiceRequired'
+  | 'invalidConfig'
+  | 'unsupported'
+  // Room and transport errors
+  | 'badMessage'
+  | 'unauthorized'
+  | 'roomNotFound'
+  | 'roomFull'
+  | 'alreadyInRoom'
+  | 'notInRoom'
+  | 'notHost'
+  | 'notEnoughPlayers'
+  | 'gameStarted'
+  | 'notSeated'
+  | 'serverBusy';
+
+export interface Member {
+  id: string;
+  name: string;
+  ready: boolean;
+  connected: boolean;
+  /** Seat index once the game has started. */
+  seat: SeatIdx | null;
+}
+
+export type RoomStatus = 'lobby' | 'playing' | 'finished';
+
+export interface RoomView {
+  code: string;
+  hostId: string;
+  status: RoomStatus;
+  members: Member[];
+  config: RoomConfig;
+  /** Present once the game has started. */
+  game: GameView | null;
+  /** The recipient's own id and seat. */
+  you: { id: string; seat: SeatIdx | null };
+}
+
+/** Engine event as sent on the wire: hands dealt to other seats are reduced to a count. */
+export type WireGameEvent =
+  | Exclude<GameEvent, { e: 'handDealt' }>
+  | { e: 'handDealt'; seat: SeatIdx; count: number; cards?: CardId[] };
+
+export type RoomEvent =
+  | { e: 'memberJoined'; member: Member }
+  | { e: 'memberLeft'; id: string }
+  | { e: 'memberUpdated'; id: string; ready?: boolean; connected?: boolean }
+  | { e: 'hostChanged'; id: string }
+  | { e: 'configChanged'; config: RoomConfig }
+  | { e: 'chat'; from: string; name: string; text: string; at: number }
+  | { e: 'roomClosed' };
+
+export type WireEvent = WireGameEvent | RoomEvent;
+
+type Envelope<T extends string, P> = {
+  v: typeof PROTOCOL_VERSION;
+  type: T;
+  seq?: number;
+  payload: P;
+};
+
+export type ServerMessage =
+  | Envelope<'snapshot', { view: RoomView }>
+  | Envelope<'event', WireEvent>
+  | Envelope<'error', { code: ErrorCode; message: string }>
+  | Envelope<'pong', { serverTime: number; clientTime?: number }>;
+
+export const snapshotMsg = (seq: number, view: RoomView): ServerMessage => ({
+  v: PROTOCOL_VERSION,
+  type: 'snapshot',
+  seq,
+  payload: { view },
+});
+export const eventMsg = (seq: number, e: WireEvent): ServerMessage => ({
+  v: PROTOCOL_VERSION,
+  type: 'event',
+  seq,
+  payload: e,
+});
+export const errorMsg = (code: ErrorCode, message: string): ServerMessage => ({
+  v: PROTOCOL_VERSION,
+  type: 'error',
+  payload: { code, message },
+});
+export const pongMsg = (serverTime: number, clientTime?: number): ServerMessage => ({
+  v: PROTOCOL_VERSION,
+  type: 'pong',
+  payload: clientTime === undefined ? { serverTime } : { serverTime, clientTime },
+});
