@@ -1,12 +1,13 @@
 import type { GameView } from '@skull-king/engine';
+import { Modal } from './Modal.tsx';
 
 export function RoundSummary({ g }: { g: GameView }) {
   const r = g.history[g.history.length - 1];
   if (!r) return null;
   return (
-    <div className="modal" role="dialog" aria-label="Round summary">
-      <div className="modal-body">
-        <h2>Round {r.round + 1} scores</h2>
+    <Modal label="Round summary">
+      <h2>Round {r.round + 1} scores</h2>
+      <div className="scroll-x">
         <table className="scores">
           <thead>
             <tr>
@@ -37,8 +38,8 @@ export function RoundSummary({ g }: { g: GameView }) {
             ))}
           </tbody>
         </table>
-        <p className="muted">The next round starts shortly…</p>
       </div>
-    </div>
+      <p className="muted">The next round starts shortly…</p>
+    </Modal>
   );
 }

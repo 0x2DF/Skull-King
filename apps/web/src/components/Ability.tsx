@@ -2,6 +2,7 @@ import { useState } from 'react';
 import type { CardId, GameView } from '@skull-king/engine';
 import { useStore } from '../state/store.ts';
 import { CardView } from './CardView.tsx';
+import { Modal } from './Modal.tsx';
 
 const nameOf = (g: GameView, seat: number) => g.seats[seat]?.name ?? `Seat ${seat + 1}`;
 
@@ -54,23 +55,21 @@ export function AbilityPanel({ g }: { g: GameView }) {
       return <p className="status">Waiting for {waiting.join(', ')}…</p>;
     }
     return (
-      <div className="modal" role="dialog" aria-label="Load the cannons">
-        <div className="modal-body">
-          <h3>Load the cannons</h3>
-          <p className="muted">
-            Grapeshot is standard scoring. Cannonball pays 15 per card dealt on an exact bid and
-            nothing otherwise.
-          </p>
-          <div className="row">
-            <button className="btn" onClick={() => send('cannon', { load: 'grapeshot' })}>
-              Grapeshot
-            </button>
-            <button className="btn" onClick={() => send('cannon', { load: 'cannonball' })}>
-              Cannonball
-            </button>
-          </div>
+      <Modal label="Load the cannons">
+        <h3>Load the cannons</h3>
+        <p className="muted">
+          Grapeshot is standard scoring. Cannonball pays 15 per card dealt on an exact bid and
+          nothing otherwise.
+        </p>
+        <div className="row">
+          <button className="btn" onClick={() => send('cannon', { load: 'grapeshot' })}>
+            Grapeshot
+          </button>
+          <button className="btn" onClick={() => send('cannon', { load: 'cannonball' })}>
+            Cannonball
+          </button>
         </div>
-      </div>
+      </Modal>
     );
   }
 
@@ -80,79 +79,77 @@ export function AbilityPanel({ g }: { g: GameView }) {
   }
 
   return (
-    <div className="modal" role="dialog" aria-label="Pirate ability">
-      <div className="modal-body">
-        {p.t === 'wager' && (
-          <>
-            <h3>Rascal of Roatán</h3>
-            <p className="muted">Bet points on your bid: win them if exact, lose them if not.</p>
-            <div className="row">
-              {([0, 10, 20] as const).map((amount) => (
-                <button key={amount} className="btn" onClick={() => send('wager', { amount })}>
-                  {amount}
-                </button>
-              ))}
-            </div>
-          </>
-        )}
-        {p.t === 'bidAdjust' && (
-          <>
-            <h3>Harry the Giant</h3>
-            <p className="muted">Your bid is {g.bids[me]}. Change it by one, or keep it.</p>
-            <div className="row">
-              {([-1, 0, 1] as const).map((delta) => {
-                const bid = (g.bids[me] ?? 0) + delta;
-                return (
-                  <button
-                    key={delta}
-                    className="btn"
-                    disabled={bid < 0 || bid > (g.handCounts[me] ?? 0)}
-                    onClick={() => send('ability', { payload: { ability: 'harry', delta } })}
-                  >
-                    {delta === 0 ? 'Keep' : delta > 0 ? '+1' : '−1'}
-                  </button>
-                );
-              })}
-            </div>
-          </>
-        )}
-        {p.t === 'ability' && p.ability === 'rosie' && (
-          <>
-            <h3>Rosie D’Laney</h3>
-            <p className="muted">Choose who leads the next trick.</p>
-            <div className="row wrap">
-              {g.seats.map((s, leader) => (
+    <Modal label="Pirate ability">
+      {p.t === 'wager' && (
+        <>
+          <h3>Rascal of Roatán</h3>
+          <p className="muted">Bet points on your bid: win them if exact, lose them if not.</p>
+          <div className="row">
+            {([0, 10, 20] as const).map((amount) => (
+              <button key={amount} className="btn" onClick={() => send('wager', { amount })}>
+                {amount}
+              </button>
+            ))}
+          </div>
+        </>
+      )}
+      {p.t === 'bidAdjust' && (
+        <>
+          <h3>Harry the Giant</h3>
+          <p className="muted">Your bid is {g.bids[me]}. Change it by one, or keep it.</p>
+          <div className="row">
+            {([-1, 0, 1] as const).map((delta) => {
+              const bid = (g.bids[me] ?? 0) + delta;
+              return (
                 <button
-                  key={leader}
+                  key={delta}
                   className="btn"
-                  onClick={() => send('ability', { payload: { ability: 'rosie', leader } })}
+                  disabled={bid < 0 || bid > (g.handCounts[me] ?? 0)}
+                  onClick={() => send('ability', { payload: { ability: 'harry', delta } })}
                 >
-                  {s.name}
-                  {leader === me ? ' (you)' : ''}
+                  {delta === 0 ? 'Keep' : delta > 0 ? '+1' : '−1'}
                 </button>
-              ))}
-            </div>
-          </>
-        )}
-        {p.t === 'ability' && p.ability === 'juanita' && (
-          <>
-            <h3>Juanita Jade</h3>
-            <p className="muted">These cards were not dealt this round:</p>
-            <div className="hand" role="group" aria-label="Undealt cards">
-              {(g.peek ?? []).map((c) => (
-                <CardView key={c} card={c} small />
-              ))}
-            </div>
-            <button
-              className="btn primary"
-              onClick={() => send('ability', { payload: { ability: 'juanita' } })}
-            >
-              Done
-            </button>
-          </>
-        )}
-        {p.t === 'ability' && p.ability === 'bendt' && <Bendt g={g} />}
-      </div>
-    </div>
+              );
+            })}
+          </div>
+        </>
+      )}
+      {p.t === 'ability' && p.ability === 'rosie' && (
+        <>
+          <h3>Rosie D’Laney</h3>
+          <p className="muted">Choose who leads the next trick.</p>
+          <div className="row wrap">
+            {g.seats.map((s, leader) => (
+              <button
+                key={leader}
+                className="btn"
+                onClick={() => send('ability', { payload: { ability: 'rosie', leader } })}
+              >
+                {s.name}
+                {leader === me ? ' (you)' : ''}
+              </button>
+            ))}
+          </div>
+        </>
+      )}
+      {p.t === 'ability' && p.ability === 'juanita' && (
+        <>
+          <h3>Juanita Jade</h3>
+          <p className="muted">These cards were not dealt this round:</p>
+          <div className="hand" role="group" aria-label="Undealt cards">
+            {(g.peek ?? []).map((c) => (
+              <CardView key={c} card={c} small />
+            ))}
+          </div>
+          <button
+            className="btn primary"
+            onClick={() => send('ability', { payload: { ability: 'juanita' } })}
+          >
+            Done
+          </button>
+        </>
+      )}
+      {p.t === 'ability' && p.ability === 'bendt' && <Bendt g={g} />}
+    </Modal>
   );
 }

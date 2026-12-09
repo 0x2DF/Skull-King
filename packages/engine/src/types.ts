@@ -76,7 +76,7 @@ export interface RoundSeatResult {
   won: number;
   base: number;
   bonus: number;
-  /** Rascal of Roat�n wager: +amount on an exact bid, -amount otherwise. */
+  /** Rascal of Roatán wager: +amount on an exact bid, -amount otherwise. */
   wager: number;
   /** base + bonus + wager; classic bonus is 0 unless the bid was made. */
   total: number;

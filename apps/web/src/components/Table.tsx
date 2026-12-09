@@ -1,13 +1,15 @@
 import { AnimatePresence } from 'framer-motion';
+import { useCallback, useEffect, useRef, type CSSProperties } from 'react';
 import { resolveTrick, type GameView, type Trick } from '@skull-king/engine';
 import { flyFrom, seatPosition } from '../layout.ts';
-import { useServerNow, useTrickDisplay } from '../hooks.ts';
+import { useGameKeys, useServerNow, useTrickDisplay } from '../hooks.ts';
 import { useStore } from '../state/store.ts';
 import { CardView } from './CardView.tsx';
 import { AbilityPanel } from './Ability.tsx';
 import { Hand } from './Hand.tsx';
 import { RoundSummary } from './RoundSummary.tsx';
 import { SidePanel } from './SidePanel.tsx';
+import { SoundToggle } from './SoundToggle.tsx';
 
 const tricksWon = (g: GameView, seat: number) => {
   let n = 0;
@@ -37,7 +39,8 @@ function SeatBadge({ g, seat, rel }: { g: GameView; seat: number; rel: number })
   return (
     <div
       className={`seat ${active ? 'active' : ''} ${me ? 'me' : ''}`}
-      style={{ left: `${pos.x}%`, top: `${pos.y}%` }}
+      style={{ '--x': `${pos.x}%`, '--y': `${pos.y}%` } as CSSProperties}
+      role="group"
       aria-label={`${g.seats[seat]?.name}${me ? ' (you)' : ''}`}
     >
       <div className="seat-name">
@@ -76,7 +79,14 @@ function SeatBadge({ g, seat, rel }: { g: GameView; seat: number; rel: number })
         {g.loads[seat] === 'cannonball' && ' · cannonball'}
       </div>
       {active && (
-        <div className="timer" role="progressbar" aria-label="Time left">
+        <div
+          className="timer"
+          role="progressbar"
+          aria-label="Time left"
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={Math.round(frac * 100)}
+        >
           <div style={{ width: `${frac * 100}%` }} />
         </div>
       )}
@@ -110,15 +120,31 @@ function CenterTrick({ g, trick, held }: { g: GameView; trick: Trick | null; hel
   );
 }
 
-function BidPicker({ g }: { g: GameView }) {
+/** How long "1" waits for a "0" when 10 is a possible bid. */
+const TWO_DIGIT_MS = 700;
+
+function BidButtons({ max }: { max: number }) {
   const placeBid = useStore((s) => s.placeBid);
-  const me = g.viewer;
-  if (me === 'spectator' || g.phase.t !== 'bidding') return null;
-  if (g.hasBid[me]) {
-    const waiting = g.seats.filter((_, i) => !g.hasBid[i]).map((s) => s.name);
-    return <p className="status">Waiting for {waiting.join(', ') || 'everyone'}…</p>;
-  }
-  const max = g.handCounts[me] ?? 0;
+  const one = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => clearTimeout(one.current ?? undefined), []);
+  useGameKeys(
+    useCallback(
+      (e) => {
+        if (!/^[0-9]$/.test(e.key) || e.repeat) return;
+        let n = Number(e.key);
+        if (one.current) {
+          clearTimeout(one.current);
+          one.current = null;
+          if (n === 0) n = 10;
+        } else if (n === 1 && max >= 10) {
+          one.current = setTimeout(() => placeBid(1), TWO_DIGIT_MS);
+          return;
+        }
+        if (n <= max) placeBid(n);
+      },
+      [max, placeBid],
+    ),
+  );
   return (
     <div className="bid-picker" role="group" aria-label="Place your bid">
       <p className="status">How many tricks will you win?</p>
@@ -131,6 +157,16 @@ function BidPicker({ g }: { g: GameView }) {
       </div>
     </div>
   );
+}
+
+function BidPicker({ g }: { g: GameView }) {
+  const me = g.viewer;
+  if (me === 'spectator' || g.phase.t !== 'bidding') return null;
+  if (g.hasBid[me]) {
+    const waiting = g.seats.filter((_, i) => !g.hasBid[i]).map((s) => s.name);
+    return <p className="status">Waiting for {waiting.join(', ') || 'everyone'}…</p>;
+  }
+  return <BidButtons max={g.handCounts[me] ?? 0} />;
 }
 
 export function Table() {
@@ -154,11 +190,14 @@ export function Table() {
         <span>
           Round {g.round + 1} / {g.config.handSizes.length}
         </span>
-        <span className="muted">Room {view.code}</span>
+        <span className="row">
+          <span className="muted">Room {view.code}</span>
+          <SoundToggle />
+        </span>
       </header>
       {view.paused && (
         <div className="banner pause" role="status">
-          Game paused � waiting for a player to return
+          Game paused — waiting for a player to return
         </div>
       )}
       <div className="main">
@@ -169,7 +208,9 @@ export function Table() {
             ))}
             <CenterTrick g={g} trick={trick} held={held} />
           </div>
-          <p className={`status ${myTurn ? 'mine' : ''}`}>{status}</p>
+          <p className={`status ${myTurn ? 'mine' : ''}`} role="status">
+            {status}
+          </p>
           <BidPicker g={g} />
           <AbilityPanel g={g} />
           <Hand />

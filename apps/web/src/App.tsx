@@ -1,23 +1,31 @@
+import { MotionConfig } from 'framer-motion';
 import { useEffect } from 'react';
+import { Replay } from './components/Replay.tsx';
 import { Final } from './components/Final.tsx';
 import { Home } from './components/Home.tsx';
 import { Lobby } from './components/Lobby.tsx';
 import { Table } from './components/Table.tsx';
 import { Toasts } from './components/Toasts.tsx';
+import { useReplayId } from './hooks.ts';
 import { useStore } from './state/store.ts';
 
 export function App() {
   const connect = useStore((s) => s.connect);
   const status = useStore((s) => s.status);
   const view = useStore((s) => s.view);
+  const [replayId, closeReplay] = useReplayId();
+  // A replay needs no socket, and a second one would take over a game open in another tab.
   useEffect(() => {
-    connect();
-  }, [connect]);
+    if (!replayId) connect();
+  }, [connect, replayId]);
 
   // Share the room code in the URL so it can be copied from the address bar.
   useEffect(() => {
-    if (view && location.hash !== `#${view.code}`) history.replaceState(null, '', `#${view.code}`);
-  }, [view?.code]); // eslint-disable-line react-hooks/exhaustive-deps
+    if (view && !replayId && location.hash !== `#${view.code}`)
+      history.replaceState(null, '', `#${view.code}`);
+  }, [view?.code, replayId]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  if (replayId) return <Replay key={replayId} id={replayId} onClose={closeReplay} />;
 
   let screen;
   if (!view) screen = <Home />;
@@ -26,7 +34,7 @@ export function App() {
   else screen = <Table />;
 
   return (
-    <>
+    <MotionConfig reducedMotion="user">
       {status !== 'open' && (
         <div className="banner" role="alert">
           {status === 'connecting' ? 'Connecting…' : 'Connection lost — reconnecting…'}
@@ -34,6 +42,6 @@ export function App() {
       )}
       {screen}
       <Toasts />
-    </>
+    </MotionConfig>
   );
 }

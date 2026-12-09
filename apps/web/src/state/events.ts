@@ -58,6 +58,8 @@ export function applyEvent(view: RoomView, e: WireEvent): RoomView {
             : view.you.muted.filter((id) => id !== e.playerId),
         },
       };
+    case 'replayReady':
+      return { ...view, replayId: e.id };
     case 'chat':
     case 'roomClosed':
     case 'noop':

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import type { Trick } from '@skull-king/engine';
 import { serverNow } from './state/store.ts';
 
@@ -45,4 +45,37 @@ export function useTrickDisplay(
 
   if (held) return { trick: held.trick, held: true };
   return { trick: last && !last.done ? last : null, held: false };
+}
+
+const replayFromHash = (): string | null => /^#replay=([\w-]+)$/.exec(location.hash)?.[1] ?? null;
+
+/** The replay named in the URL (`#replay=<id>`), and a way back out of it. */
+export function useReplayId(): [string | null, () => void] {
+  const [id, setId] = useState(replayFromHash);
+  useEffect(() => {
+    const read = () => setId(replayFromHash());
+    window.addEventListener('hashchange', read);
+    return () => window.removeEventListener('hashchange', read);
+  }, []);
+  const close = useCallback(() => {
+    history.replaceState(null, '', location.pathname);
+    setId(null);
+  }, []);
+  return [id, close];
+}
+
+const typing = (el: EventTarget | null): boolean =>
+  el instanceof HTMLElement && el.matches('input, textarea, select');
+
+/** A page-wide key handler that stays out of the way of text fields, shortcuts and dialogs. */
+export function useGameKeys(handler: (e: KeyboardEvent) => void): void {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.ctrlKey || e.metaKey || e.altKey || typing(e.target)) return;
+      if (document.querySelector('[aria-modal="true"]')) return;
+      handler(e);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [handler]);
 }

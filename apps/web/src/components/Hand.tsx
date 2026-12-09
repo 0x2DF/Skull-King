@@ -1,12 +1,26 @@
-import { useState, type KeyboardEvent } from 'react';
+import { useCallback, useRef, useState, type KeyboardEvent } from 'react';
 import { cardKind, type CardId } from '@skull-king/engine';
 import { useStore } from '../state/store.ts';
+import { useGameKeys } from '../hooks.ts';
 import { CardView } from './CardView.tsx';
+import { Modal } from './Modal.tsx';
 
 export function Hand() {
   const game = useStore((s) => s.view?.game);
   const send = useStore((s) => s.send);
   const [pickTigress, setPickTigress] = useState<CardId | null>(null);
+  const hand = useRef<HTMLDivElement>(null);
+  // With nothing focused, an arrow key jumps into the hand.
+  useGameKeys(
+    useCallback((e) => {
+      if (e.target !== document.body || (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight')) return;
+      const cards = [...(hand.current?.querySelectorAll<HTMLButtonElement>('button.card') ?? [])];
+      const playable = cards.filter((c) => !c.classList.contains('dimmed'));
+      const list = playable.length ? playable : cards;
+      list[e.key === 'ArrowRight' ? 0 : list.length - 1]?.focus();
+      e.preventDefault();
+    }, []),
+  );
   if (!game || game.viewer === 'spectator') return null;
 
   const myTurn = game.phase.t === 'playing' && game.phase.turn === game.viewer;
@@ -28,39 +42,39 @@ export function Hand() {
   };
 
   return (
-    <div className="hand" role="group" aria-label="Your hand" onKeyDown={onKey}>
-      {game.hand.map((c) => (
-        <CardView
-          key={c}
-          card={c}
-          dimmed={!myTurn || !game.legal.includes(c)}
-          onClick={() => play(c)}
-        />
-      ))}
+    <>
+      <div className="hand" ref={hand} role="group" aria-label="Your hand" onKeyDown={onKey}>
+        {game.hand.map((c) => (
+          <CardView
+            key={c}
+            card={c}
+            dimmed={!myTurn || !game.legal.includes(c)}
+            onClick={() => play(c)}
+          />
+        ))}
+      </div>
       {pickTigress !== null && (
-        <div className="modal" role="dialog" aria-label="Play the Tigress as">
-          <div className="modal-body">
-            <h3>Play the Tigress as…</h3>
-            <div className="row">
-              {(['pirate', 'escape'] as const).map((as) => (
-                <button
-                  key={as}
-                  className="btn"
-                  onClick={() => {
-                    send('play', { card: pickTigress, as });
-                    setPickTigress(null);
-                  }}
-                >
-                  {as === 'pirate' ? 'Pirate' : 'Escape'}
-                </button>
-              ))}
-              <button className="btn ghost" onClick={() => setPickTigress(null)}>
-                Cancel
+        <Modal label="Play the Tigress as" onClose={() => setPickTigress(null)}>
+          <h3>Play the Tigress as…</h3>
+          <div className="row">
+            {(['pirate', 'escape'] as const).map((as) => (
+              <button
+                key={as}
+                className="btn"
+                onClick={() => {
+                  send('play', { card: pickTigress, as });
+                  setPickTigress(null);
+                }}
+              >
+                {as === 'pirate' ? 'Pirate' : 'Escape'}
               </button>
-            </div>
+            ))}
+            <button className="btn ghost" onClick={() => setPickTigress(null)}>
+              Cancel
+            </button>
           </div>
-        </div>
+        </Modal>
       )}
-    </div>
+    </>
   );
 }

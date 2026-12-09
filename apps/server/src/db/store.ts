@@ -1,8 +1,9 @@
 import { and, asc, desc, eq, gt, sql } from 'drizzle-orm';
 import type { Action, GameConfig, GameState, Seat } from '@skull-king/engine';
-import type { RoomConfig } from '@skull-king/protocol';
+import type { Replay, RoomConfig } from '@skull-king/protocol';
 import type { Db } from './connect.ts';
 import * as t from './schema.ts';
+import { toReplay } from '../replays.ts';
 
 export interface NewGame {
   id: string;
@@ -48,6 +49,8 @@ export interface GameStore {
     at: number,
   ): Promise<void>;
   loadUnfinished(): Promise<UnfinishedGame[]>;
+  /** The full action log of a finished game; null for unknown or unfinished games. */
+  loadReplay(gameId: string): Promise<Replay | null>;
   saveSession(row: SessionRow): Promise<void>;
   loadSessions(): Promise<SessionRow[]>;
   deleteExpiredSessions(now: number, idleBefore: number): Promise<void>;
@@ -150,6 +153,22 @@ export class PgGameStore implements GameStore {
       });
     }
     return out;
+  }
+
+  async loadReplay(gameId: string): Promise<Replay | null> {
+    const g = (await this.db.select().from(t.games).where(eq(t.games.id, gameId)))[0];
+    if (!g || g.status !== 'finished') return null;
+    const log = await this.db
+      .select()
+      .from(t.actions)
+      .where(eq(t.actions.gameId, gameId))
+      .orderBy(asc(t.actions.seq));
+    return toReplay(
+      g.config as GameConfig,
+      g.seats as Seat[],
+      g.seed,
+      log.map((a) => a.action as Action),
+    );
   }
 
   async saveSession(row: SessionRow): Promise<void> {

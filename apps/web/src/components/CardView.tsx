@@ -1,5 +1,6 @@
 import { motion } from 'framer-motion';
-import type { CardId } from '@skull-king/engine';
+import { cardKind, type CardId } from '@skull-king/engine';
+import { SuitBadge } from './SuitBadge.tsx';
 import { artId, artUrl, cardLabel, CARD_BACK } from '../cards.ts';
 
 interface Props {
@@ -20,7 +21,13 @@ export function CardView({ card, as, faceDown, dimmed, highlight, onClick, from,
   const cls = ['card', small && 'small', dimmed && 'dimmed', highlight && 'highlight']
     .filter(Boolean)
     .join(' ');
-  const img = <img src={src} alt="" draggable={false} />;
+  const kind = faceDown || card === undefined ? null : cardKind(card);
+  const img = (
+    <>
+      <img src={src} alt="" draggable={false} />
+      {kind?.kind === 'number' && <SuitBadge suit={kind.suit} value={kind.value} />}
+    </>
+  );
   const anim = from
     ? {
         initial: { x: from.x, y: from.y, opacity: 0, scale: 0.8 },

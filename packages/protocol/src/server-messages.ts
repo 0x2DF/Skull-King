@@ -1,4 +1,12 @@
-import type { CardId, GameEvent, GameView, SeatIdx } from '@skull-king/engine';
+import type {
+  Action,
+  CardId,
+  GameConfig,
+  GameEvent,
+  GameView,
+  Seat,
+  SeatIdx,
+} from '@skull-king/engine';
 import { PROTOCOL_VERSION, type BotLevel, type RoomConfig } from './messages.ts';
 
 export type ErrorCode =
@@ -55,6 +63,8 @@ export interface RoomView {
   paused: boolean;
   /** Present once the game has started. */
   game: GameView | null;
+  /** Set once the game has finished: the id under which its replay can be fetched. */
+  replayId?: string;
   /** The recipient's own id and seat. */
   you: { id: string; seat: SeatIdx | null; muted: string[] };
 }
@@ -83,9 +93,22 @@ export type RoomEvent =
   | { e: 'hostChanged'; id: string }
   | { e: 'configChanged'; config: RoomConfig }
   | { e: 'chat'; from: string; name: string; text: string; at: number }
+  | { e: 'replayReady'; id: string }
   | { e: 'roomClosed' };
 
 export type WireEvent = WireGameEvent | RoomEvent;
+
+/**
+ * Everything needed to re-run a finished game with the shared engine (`GET /api/replays/:id`).
+ * The seed reveals every hand, so it is only served once the game is over. Seat ids are
+ * replaced by seat numbers: session identities never appear in a replay.
+ */
+export interface Replay {
+  config: GameConfig;
+  seats: Seat[];
+  seed: string;
+  actions: Action[];
+}
 
 type Envelope<T extends string, P> = {
   v: typeof PROTOCOL_VERSION;

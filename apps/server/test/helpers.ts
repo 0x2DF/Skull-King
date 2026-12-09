@@ -1,6 +1,7 @@
 import { legalPlays } from '@skull-king/engine';
 import type { ClientMessage, RoomConfig, ServerMessage } from '@skull-king/protocol';
 import { Metrics } from '../src/metrics.ts';
+import type { ReplayArchive } from '../src/replays.ts';
 import { silentLog, type GamePersistence } from '../src/persistence.ts';
 import {
   DEFAULT_LIMITS,
@@ -58,6 +59,7 @@ export function makeRoom(
     config?: RoomConfig;
     limits?: Partial<RoomLimits>;
     persist?: GamePersistence | null;
+    archive?: ReplayArchive;
     roundEndMs?: number;
     code?: string;
   } = {},
@@ -74,6 +76,7 @@ export function makeRoom(
     onMemberRemoved: (id) => void removed.push(id),
     onClosed: () => void (closed = true),
     persist: opts.persist ?? null,
+    ...(opts.archive && { archive: opts.archive }),
     log: silentLog,
     metrics,
     limits: { ...DEFAULT_LIMITS, awayMoveMs: 10, ...opts.limits },

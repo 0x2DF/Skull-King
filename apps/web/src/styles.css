@@ -215,9 +215,10 @@ label.toggle {
 }
 
 .table-screen {
-  display: grid;
-  grid-template-rows: auto 1fr;
+  display: flex;
+  flex-direction: column;
   height: 100vh;
+  height: 100dvh;
 }
 .topbar {
   display: flex;
@@ -226,20 +227,18 @@ label.toggle {
   background: #0a141a;
 }
 .main {
+  flex: 1;
   display: grid;
-  grid-template-columns: 1fr 300px;
+  grid-template-columns: minmax(0, 1fr) 300px;
+  grid-template-rows: minmax(0, 1fr);
   min-height: 0;
-}
-@media (max-width: 860px) {
-  .main {
-    grid-template-columns: 1fr;
-    grid-template-rows: 1fr 160px;
-  }
 }
 .felt {
   display: grid;
   grid-template-rows: 1fr auto auto auto;
+  grid-template-columns: minmax(0, 1fr);
   min-height: 0;
+  overflow-y: auto;
   padding: 8px;
   gap: 4px;
 }
@@ -253,6 +252,11 @@ label.toggle {
 }
 .seat {
   position: absolute;
+  /* Clamped so a badge never hangs off a narrow table. */
+  left: clamp(var(--half), var(--x), calc(100% - var(--half)));
+  top: var(--y);
+  --half: 52px;
+  z-index: 1;
   transform: translate(-50%, -50%);
   background: rgba(10, 20, 26, 0.85);
   border: 2px solid transparent;
@@ -375,7 +379,8 @@ button.card.dimmed {
 }
 .hand {
   display: flex;
-  justify-content: center;
+  /* `safe`: when the hand overflows, scroll from the first card instead of clipping it. */
+  justify-content: safe center;
   gap: 4px;
   padding: 8px 4px 12px;
   overflow-x: auto;
@@ -396,9 +401,26 @@ button.card.dimmed {
 .side {
   background: var(--panel);
   display: grid;
-  grid-template-rows: auto 1fr;
+  grid-template-rows: auto minmax(0, 1fr);
   min-height: 0;
   border-left: 1px solid #0a141a;
+}
+.side-head {
+  display: flex;
+}
+.side-head .tabs {
+  flex: 1;
+}
+.side-toggle {
+  display: none;
+  min-width: 44px;
+  background: #0f2530;
+  border: none;
+}
+.side-body {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr);
+  min-height: 0;
 }
 .tabs {
   display: flex;
@@ -455,11 +477,15 @@ button.card.dimmed {
   inset: 0;
   background: rgba(0, 0, 0, 0.6);
   display: grid;
-  place-items: center;
+  grid-template-columns: minmax(0, max-content);
+  grid-template-rows: minmax(0, max-content);
+  place-content: center;
   z-index: 20;
   padding: 12px;
 }
 .modal-body {
+  max-height: 100%;
+  overflow: auto;
   background: var(--panel);
   padding: 18px 22px;
   border-radius: 12px;
@@ -528,4 +554,208 @@ table.scores tr.miss td:nth-child(6) {
 }
 .chat {
   grid-template-rows: auto 1fr auto;
+}
+
+.suit-badge {
+  position: absolute;
+  left: 50%;
+  bottom: 5%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 1px 5px;
+  border: 1px solid #fff;
+  border-radius: 8px;
+  font-size: 0.75rem;
+  font-weight: 700;
+  line-height: 1.2;
+  pointer-events: none;
+}
+.suit-badge svg {
+  width: 0.9em;
+  height: 0.9em;
+}
+.card.small .suit-badge {
+  font-size: 0.6rem;
+  padding: 0 3px;
+}
+.card.dimmed .suit-badge {
+  filter: brightness(0.6);
+}
+
+.logo {
+  width: 96px;
+  justify-self: center;
+}
+.home h1 {
+  text-align: center;
+}
+.row.between {
+  justify-content: space-between;
+}
+a.btn {
+  color: inherit;
+  text-decoration: none;
+}
+.scroll-x {
+  overflow-x: auto;
+}
+.chart-figure {
+  margin: 0;
+}
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  font-size: 0.85rem;
+  padding-top: 6px;
+}
+.legend > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.replay {
+  max-width: 900px;
+  margin: 0 auto;
+  padding: 16px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+.replay-controls {
+  align-items: end;
+}
+.replay input[type='range'] {
+  width: 100%;
+  padding: 0;
+}
+.replay-lines {
+  min-height: 3.2em;
+  text-align: center;
+}
+.replay-lines p {
+  margin: 2px 0;
+}
+.replay-trick {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+  min-height: 130px;
+  padding: 10px;
+  background: var(--felt);
+  border-radius: 12px;
+}
+.replay-seats {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
+}
+.replay-seats li {
+  background: var(--panel);
+  border: 2px solid transparent;
+  border-radius: 8px;
+  padding: 6px 10px;
+}
+.replay-seats li.active {
+  border-color: var(--gold);
+}
+.replay-seat {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px;
+}
+.replay-hand {
+  display: flex;
+  gap: 3px;
+  overflow-x: auto;
+  min-height: 69px;
+  padding-top: 4px;
+}
+
+@media (max-width: 860px) {
+  .main {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) auto;
+  }
+  .side {
+    border-left: none;
+  }
+  .side-toggle {
+    display: block;
+  }
+  .side-body {
+    display: none;
+    height: 180px;
+  }
+  .side.open .side-body {
+    display: grid;
+  }
+}
+
+@media (max-width: 560px) {
+  .felt {
+    padding: 4px;
+  }
+  .oval {
+    margin: 22px 2px 14px;
+    min-height: 300px;
+    border-width: 4px;
+  }
+  .seat {
+    --half: 40px;
+    min-width: 0;
+    width: 80px;
+    padding: 2px 3px;
+    font-size: 0.68rem;
+  }
+  .seat-name {
+    max-width: 100%;
+  }
+  /* Inside the ring of seats: up to two rows of four. */
+  .trick {
+    inset: 30% 23%;
+    gap: 2px 3px;
+    align-content: center;
+  }
+  .trick .card {
+    width: 40px;
+  }
+  .trick-winner {
+    bottom: -24px;
+    z-index: 2;
+    white-space: nowrap;
+    font-size: 0.75rem;
+  }
+  .trick .suit-badge {
+    font-size: 0.55rem;
+    padding: 0 2px;
+  }
+  .trick-name {
+    max-width: 40px;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+  .modal-body {
+    padding: 14px 12px;
+  }
+  table.scores th,
+  table.scores td {
+    padding: 3px 5px;
+    font-size: 0.8rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition: none !important;
+  }
 }

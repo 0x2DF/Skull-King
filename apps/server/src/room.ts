@@ -32,6 +32,7 @@ import {
 } from '@skull-king/protocol';
 import type { Metrics } from './metrics.ts';
 import type { GamePersistence, Log } from './persistence.ts';
+import { toReplay, type ReplayArchive } from './replays.ts';
 
 export interface Connection {
   send(msg: ServerMessage): void;
@@ -71,6 +72,8 @@ export interface RoomDeps {
   onMemberRemoved: (sessionId: string) => void;
   onClosed: () => void;
   persist: GamePersistence | null;
+  /** Where finished games are kept for replay when there is no database. */
+  archive?: ReplayArchive;
   log: Log;
   metrics: Metrics;
   limits: RoomLimits;
@@ -140,6 +143,9 @@ export class Room {
   finishedAt: number | null = null;
   private gameId: string | null = null;
   private actionSeq = 0;
+  /** Applied actions, kept for the archive (complete only for games started in this process). */
+  private actionLog: Action[] = [];
+  private replayId: string | null = null;
   private members: MemberRec[] = [];
   private muted = new Map<string, Set<string>>();
   private tail: Promise<unknown> = Promise.resolve();
@@ -499,6 +505,7 @@ export class Room {
     this.status = 'playing';
     this.gameId = randomUUID();
     this.actionSeq = 0;
+    this.actionLog = [];
     this.deps.metrics.inc('gamesStarted');
     this.log.info({ gameId: this.gameId, players: n }, 'game started');
     await this.deps.persist?.gameStarted({
@@ -548,6 +555,7 @@ export class Room {
     }
     this.game = r.state;
     this.actionSeq++;
+    if (this.deps.archive) this.actionLog.push(action);
     this.deps.metrics.inc('actionsApplied');
     if (this.gameId)
       await this.deps.persist?.action(this.gameId, this.actionSeq, action, action.now);
@@ -578,6 +586,12 @@ export class Room {
         })),
         this.finishedAt,
       );
+      this.deps.archive?.add(
+        this.gameId,
+        toReplay(state.config, state.seats, state.seed, this.actionLog),
+      );
+      this.replayId = this.gameId;
+      this.emit({ e: 'replayReady', id: this.gameId });
     }
   }
 
@@ -842,6 +856,7 @@ export class Room {
       members: this.members.map((m) => this.memberOf(m)),
       config: this.config,
       paused: this.paused,
+      ...(this.replayId && { replayId: this.replayId }),
       game: this.game ? viewFor(this.game, rec.seat ?? 'spectator') : null,
       you: { id: rec.id, seat: rec.seat, muted: [...(this.muted.get(rec.id) ?? [])] },
     };

@@ -6,6 +6,7 @@ import type {
   ServerMessage,
 } from '@skull-king/protocol';
 import { GameSocket, type ConnectionStatus } from '../net/socket.ts';
+import { cueFor, playCue } from '../sound.ts';
 import { applyEvent } from './events.ts';
 import { describeEvent } from './log.ts';
 
@@ -131,6 +132,8 @@ export const useStore = create<State>((set, get) => ({
         const e = msg.payload;
         const next = applyEvent(view, e);
         const text = describeEvent(next, e);
+        const cue = cueFor(next, e);
+        if (cue) playCue(cue);
         set((s) => ({
           view: e.e === 'roomClosed' ? null : next,
           seq: n,

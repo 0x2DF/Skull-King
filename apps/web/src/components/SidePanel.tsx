@@ -88,36 +88,53 @@ export function Rules() {
 
 export function SidePanel() {
   const [tab, setTab] = useState<Tab>('log');
+  /** Narrow screens only: the panel starts folded away to leave room for the table. */
+  const [open, setOpen] = useState(false);
   const log = useStore((s) => s.log);
   const end = useRef<HTMLDivElement>(null);
   useEffect(() => {
     end.current?.scrollIntoView?.({ block: 'nearest' });
   }, [log.length, tab]);
   return (
-    <aside className="side">
-      <div className="tabs" role="tablist">
-        {(['log', 'chat', 'rules'] as const).map((t) => (
-          <button
-            key={t}
-            role="tab"
-            aria-selected={tab === t}
-            className={tab === t ? 'on' : ''}
-            onClick={() => setTab(t)}
-          >
-            {t === 'log' ? 'Log' : t === 'chat' ? 'Chat' : 'Rules'}
-          </button>
-        ))}
-      </div>
-      {tab === 'log' && (
-        <div className="log">
-          {log.map((l) => (
-            <p key={l.id}>{l.text}</p>
+    <aside className={`side ${open ? 'open' : ''}`}>
+      <div className="side-head">
+        <div className="tabs" role="tablist">
+          {(['log', 'chat', 'rules'] as const).map((t) => (
+            <button
+              key={t}
+              role="tab"
+              aria-selected={tab === t}
+              className={tab === t ? 'on' : ''}
+              onClick={() => {
+                setTab(t);
+                setOpen(true);
+              }}
+            >
+              {t === 'log' ? 'Log' : t === 'chat' ? 'Chat' : 'Rules'}
+            </button>
           ))}
-          <div ref={end} />
         </div>
-      )}
-      {tab === 'chat' && <Chat />}
-      {tab === 'rules' && <Rules />}
+        <button
+          className="side-toggle"
+          aria-expanded={open}
+          aria-label="Side panel"
+          onClick={() => setOpen(!open)}
+        >
+          {open ? '▾' : '▴'}
+        </button>
+      </div>
+      <div className="side-body" role="tabpanel">
+        {tab === 'log' && (
+          <div className="log">
+            {log.map((l) => (
+              <p key={l.id}>{l.text}</p>
+            ))}
+            <div ref={end} />
+          </div>
+        )}
+        {tab === 'chat' && <Chat />}
+        {tab === 'rules' && <Rules />}
+      </div>
     </aside>
   );
 }
