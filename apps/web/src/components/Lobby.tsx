@@ -460,6 +460,14 @@ export function Lobby() {
                 disabled={!host}
                 onChange={(abilityMs) => set({ timeouts: { ...t, abilityMs } })}
               />
+              <Switch
+                label="Bot trash talk"
+                about="Bots taunt the crew in chat during the game"
+                art={[2]}
+                checked={view.config.botChatter ?? false}
+                disabled={!host}
+                onChange={(botChatter) => set({ botChatter })}
+              />
             </Group>
             <Group
               title="Rounds"

@@ -144,6 +144,45 @@ describe('bots at the table', () => {
   });
 });
 
+describe('bot trash talk', () => {
+  const chats = (h: Harness) =>
+    h.conns
+      .p0!.events('chat')
+      .flatMap((m) => (m.type === 'event' && m.payload.e === 'chat' ? [m.payload] : []));
+  const start = async (botChatter: boolean) => {
+    const h = mk({ n: 1, config: fast({ botChatter }), limits: { botChatGapMs: 0 } });
+    await lobby(h, ['random', 'random']);
+    await send(h, 'p0', msg('start'));
+    return h;
+  };
+
+  it('is silent unless the host turns it on', async () => {
+    const h = await start(false);
+    stops.push(drive(h, ['p0']));
+    await until(() => h.room.status === 'finished', 8000, 'game to finish');
+    expect(chats(h)).toHaveLength(0);
+  });
+
+  it('has bots, and only bots, talking from the first deal to the last score', async () => {
+    const h = await start(true);
+    expect(chats(h)).toHaveLength(1);
+    stops.push(drive(h, ['p0']));
+    await until(() => h.room.status === 'finished', 8000, 'game to finish');
+    expect(chats(h).length).toBeGreaterThan(1);
+    expect(chats(h).every((c) => c.from.startsWith('bot:'))).toBe(true);
+  });
+
+  it('respects mutes', async () => {
+    const h = mk({ n: 1, config: fast({ botChatter: true }) });
+    await lobby(h, ['random', 'random']);
+    await send(h, 'p0', msg('resync'));
+    for (const bot of members(h)!.filter((m) => m.bot))
+      await send(h, 'p0', msg('mute', { playerId: bot.id, muted: true }));
+    await send(h, 'p0', msg('start'));
+    expect(chats(h)).toHaveLength(0);
+  });
+});
+
 describe('deadlines use the heuristic bot', () => {
   it('a missed bid is a sensible bid, not always zero', async () => {
     const h = mk({ n: 3, config: fast({ handSizes: [5] }) });
