@@ -54,7 +54,9 @@ export const roomConfigSchema = z.strictObject({
 });
 export type RoomConfig = z.infer<typeof roomConfigSchema>;
 
-export const botLevelSchema = z.enum(['random', 'heuristic']);
+/** Bot difficulties, easiest first (the lobby lists them in this order). */
+export const BOT_LEVELS = ['easy', 'medium'] as const;
+export const botLevelSchema = z.enum(BOT_LEVELS);
 export type BotLevel = z.infer<typeof botLevelSchema>;
 
 export const abilityPayloadSchema = z.discriminatedUnion('ability', [

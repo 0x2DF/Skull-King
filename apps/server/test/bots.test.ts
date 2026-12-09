@@ -14,7 +14,7 @@ const mk = (opts: Parameters<typeof makeRoom>[0] = {}) => {
 };
 
 /** Humans join, the host adds `bots`, and the room is left in the lobby. */
-async function lobby(h: Harness, bots: ('random' | 'heuristic')[] = []) {
+async function lobby(h: Harness, bots: ('easy' | 'medium')[] = []) {
   for (const id of h.ids) {
     const c = new FakeConn();
     h.conns[id] = c;
@@ -33,23 +33,23 @@ describe('bots in the lobby', () => {
   it('only the host adds them, up to the room size, and they count toward the minimum', async () => {
     const h = mk({ n: 2 });
     await lobby(h);
-    await send(h, 'p1', msg('addBot', { level: 'random' }));
+    await send(h, 'p1', msg('addBot', { level: 'easy' }));
     expect(h.conns.p1!.errors).toContain('notHost');
     await send(h, 'p0', msg('start'));
     expect(h.conns.p0!.errors).toContain('notEnoughPlayers');
-    await send(h, 'p0', msg('addBot', { level: 'heuristic' }));
+    await send(h, 'p0', msg('addBot', { level: 'medium' }));
     const joined = h.conns.p0!.events('memberJoined').at(-1);
     expect(joined?.type === 'event' && joined.payload).toMatchObject({
-      member: { bot: 'heuristic', ready: true, connected: true, away: false },
+      member: { bot: 'medium', ready: true, connected: true, away: false },
     });
-    for (let i = 0; i < 6; i++) await send(h, 'p0', msg('addBot', { level: 'random' }));
+    for (let i = 0; i < 6; i++) await send(h, 'p0', msg('addBot', { level: 'easy' }));
     expect(h.conns.p0!.errors).toContain('roomFull');
     expect(h.room.humanCount).toBe(2);
   });
 
   it('gives bots distinct names and lets the host remove one', async () => {
     const h = mk({ n: 1 });
-    await lobby(h, ['random', 'heuristic']);
+    await lobby(h, ['easy', 'medium']);
     await send(h, 'p0', msg('resync'));
     const bots = members(h)!.filter((m) => m.bot);
     expect(new Set(bots.map((b) => b.name)).size).toBe(2);
@@ -60,7 +60,7 @@ describe('bots in the lobby', () => {
 
   it('closes the lobby when the last human leaves, bots or not', async () => {
     const h = mk({ n: 1 });
-    await lobby(h, ['random', 'random']);
+    await lobby(h, ['easy', 'easy']);
     await send(h, 'p0', msg('leaveRoom'));
     expect(h.closed()).toBe(true);
   });
@@ -77,7 +77,7 @@ describe('bots at the table', () => {
         timeouts: { bidMs: 60_000, playMs: 60_000, abilityMs: 60_000 },
       }),
     });
-    await lobby(h, ['heuristic', 'random']);
+    await lobby(h, ['medium', 'easy']);
     await send(h, 'p0', msg('start'));
     const seats = botSeats(h);
     expect(seats).toHaveLength(2);
@@ -94,7 +94,7 @@ describe('bots at the table', () => {
       config: fast({ timeouts: { bidMs: 60_000, playMs: 60_000, abilityMs: 60_000 } }),
       limits: { botMoveMs: 30 },
     });
-    await lobby(h, ['random', 'random']);
+    await lobby(h, ['easy', 'easy']);
     await send(h, 'p0', msg('start'));
     await h.room.enqueue(() => h.room.detach('p0', h.conns.p0!));
     expect(h.room.paused).toBe(true);
@@ -120,7 +120,7 @@ describe('bots at the table', () => {
     await send(h, 'p0', msg('kick', { playerId: 'p2' }));
     expect(h.conns.p0!.errors).toContain('notInRoom'); // already a bot
     const upd = h.conns.p0!.events('memberUpdated').at(-1);
-    expect(upd?.type === 'event' && upd.payload).toMatchObject({ id: 'p2', bot: 'heuristic' });
+    expect(upd?.type === 'event' && upd.payload).toMatchObject({ id: 'p2', bot: 'medium' });
     stops.push(drive(h, ['p0', 'p1']));
     await until(() => h.room.status === 'finished', 6000, 'game to finish');
     expect(h.room.game?.history).toHaveLength(1);
@@ -128,7 +128,7 @@ describe('bots at the table', () => {
 
   it('are restored as bots after a restart', async () => {
     const h = mk({ n: 1, config: fast({ handSizes: [1] }) });
-    await lobby(h, ['heuristic', 'random']);
+    await lobby(h, ['medium', 'easy']);
     await send(h, 'p0', msg('start'));
     const state = h.room.game!;
     const again = mk({ n: 1 });
@@ -142,6 +142,27 @@ describe('bots at the table', () => {
     expect(again.room.humanCount).toBe(1);
     expect(again.room.paused).toBe(true);
   });
+
+  it('keep their level after a restart, and seats saved before difficulties map onto them', async () => {
+    const h = mk({ n: 1, config: fast({ handSizes: [1] }) });
+    await lobby(h, ['medium', 'easy', 'easy']);
+    await send(h, 'p0', msg('start'));
+    const state = h.room.game!;
+    // The third bot was saved by an older server, back when the levels were random/heuristic.
+    const legacy = (id: string, i: number) =>
+      i === 3 ? id.replace(/^bot:easy:/, 'bot:heuristic:') : id;
+    const again = mk({ n: 1 });
+    await again.room.restoreGame({
+      gameId: 'g',
+      state,
+      actionSeq: 0,
+      members: state.seats.map((s, i) => ({ ...s, id: legacy(s.id, i) })),
+      hostId: 'p0',
+    });
+    again.conns.p0 = new FakeConn();
+    await again.room.enqueue(() => again.room.join('p0', 'P0', again.conns.p0!));
+    expect(members(again)!.map((m) => m.bot ?? null)).toEqual([null, 'medium', 'easy', 'medium']);
+  });
 });
 
 describe('bot trash talk', () => {
@@ -151,7 +172,7 @@ describe('bot trash talk', () => {
       .flatMap((m) => (m.type === 'event' && m.payload.e === 'chat' ? [m.payload] : []));
   const start = async (botChatter: boolean) => {
     const h = mk({ n: 1, config: fast({ botChatter }), limits: { botChatGapMs: 0 } });
-    await lobby(h, ['random', 'random']);
+    await lobby(h, ['easy', 'easy']);
     await send(h, 'p0', msg('start'));
     return h;
   };
@@ -174,7 +195,7 @@ describe('bot trash talk', () => {
 
   it('respects mutes', async () => {
     const h = mk({ n: 1, config: fast({ botChatter: true }) });
-    await lobby(h, ['random', 'random']);
+    await lobby(h, ['easy', 'easy']);
     await send(h, 'p0', msg('resync'));
     for (const bot of members(h)!.filter((m) => m.bot))
       await send(h, 'p0', msg('mute', { playerId: bot.id, muted: true }));
@@ -183,7 +204,7 @@ describe('bot trash talk', () => {
   });
 });
 
-describe('deadlines use the heuristic bot', () => {
+describe('deadlines use the Medium bot', () => {
   it('a missed bid is a sensible bid, not always zero', async () => {
     const h = mk({ n: 3, config: fast({ handSizes: [5] }) });
     await lobby(h);

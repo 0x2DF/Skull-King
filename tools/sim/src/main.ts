@@ -1,4 +1,4 @@
-import { botFor, seededRng, toAction, type BotLevel } from '@skull-king/bots';
+import { botFor, seededRng, toAction, type BotKind } from '@skull-king/bots';
 import {
   cardKind,
   checkInvariants,
@@ -154,7 +154,7 @@ export function playRandomGame(
 /** A game where each seat is played by a bot. Returns the final scores, or the problem found. */
 export function playBotGame(
   seed: string,
-  levels: BotLevel[],
+  levels: BotKind[],
   config: GameConfig,
 ): { problem: string | null; scores: number[] } {
   const seats = levels.map((_, i) => ({ id: `p${i}`, name: `P${i}` }));
@@ -178,7 +178,7 @@ export function playBotGame(
     }
     let moved = false;
     for (let seat = 0; seat < levels.length && !moved; seat++) {
-      const move = botFor(levels[seat] as BotLevel).move(viewFor(state, seat), rng);
+      const move = botFor(levels[seat] as BotKind).move(viewFor(state, seat), rng);
       if (!move) continue;
       problem = step(toAction(move, seat, 0));
       moved = true;
@@ -188,15 +188,18 @@ export function playBotGame(
   return { problem, scores: state.scores };
 }
 
+/** Every bot, strongest first. Seats rotate through them so each sits everywhere at the table. */
+const LADDER: BotKind[] = ['medium', 'easy', 'random'];
+
 function botMatch(games: number): void {
-  const totals: Record<BotLevel, { score: number; seats: number; wins: number }> = {
-    random: { score: 0, seats: 0, wins: 0 },
-    heuristic: { score: 0, seats: 0, wins: 0 },
-  };
+  const totals = Object.fromEntries(
+    LADDER.map((level) => [level, { score: 0, seats: 0, wins: 0 }]),
+  ) as Record<BotKind, { score: number; seats: number; wins: number }>;
   for (let g = 0; g < games; g++) {
     const players = [3, 4, 5, 6, 7, 8][g % 6] as number;
-    const levels: BotLevel[] = Array.from({ length: players }, (_, i) =>
-      i % 2 ? 'random' : 'heuristic',
+    const levels: BotKind[] = Array.from(
+      { length: players },
+      (_, i) => LADDER[(i + g) % LADDER.length] as BotKind,
     );
     const full = g % 2 === 1;
     const config = full ? fullConfig(players, g) : { ...defaultConfig(players) };
@@ -208,13 +211,13 @@ function botMatch(games: number): void {
     }
     const best = Math.max(...scores);
     scores.forEach((score, i) => {
-      const t = totals[levels[i] as BotLevel];
+      const t = totals[levels[i] as BotKind];
       t.score += score;
       t.seats++;
       if (score === best) t.wins++;
     });
   }
-  for (const level of ['heuristic', 'random'] as const) {
+  for (const level of LADDER) {
     const t = totals[level];
     console.log(
       `${level}: mean score ${(t.score / t.seats).toFixed(1)}, ${t.wins} wins in ${t.seats} seats`,
