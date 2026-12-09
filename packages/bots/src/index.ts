@@ -1,4 +1,5 @@
 import { createEasyBot } from './easy.ts';
+import { createHardBot } from './hard.ts';
 import { createMediumBot } from './medium.ts';
 import { randomBot } from './random.ts';
 import type { Bot, BotKind, BotLevel } from './types.ts';
@@ -9,6 +10,8 @@ export { knowledge, knownVoids, Memory, sampleHands, type Knowledge } from './kn
 export { randomBot } from './random.ts';
 export { createEasyBot, EASY_BID_SLIP, EASY_PLAY_SLIP } from './easy.ts';
 export { createMediumBot, MEDIUM_SAMPLES, winChance } from './medium.ts';
+export { createHardBot, HARD_BUDGET, type HardBudget } from './hard.ts';
+export { myScore, playOut, type Deal } from './rollout.ts';
 
 /**
  * A bot for one seat. Bots remember what they were shown (Juanita's look, Bendt's discards),
@@ -22,6 +25,8 @@ export function createBot(level: BotKind): Bot {
       return createEasyBot();
     case 'medium':
       return createMediumBot();
+    case 'hard':
+      return createHardBot();
   }
 }
 
@@ -37,6 +42,8 @@ export function storedBotLevel(stored: string | undefined): BotLevel | null {
     case 'medium':
     case 'heuristic':
       return 'medium';
+    case 'hard':
+      return 'hard';
     default:
       return null;
   }

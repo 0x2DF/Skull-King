@@ -190,7 +190,7 @@ export function playBotGame(
 }
 
 /** Every bot, strongest first. Seats rotate through them so each sits everywhere at the table. */
-const LADDER: BotKind[] = ['medium', 'easy', 'random'];
+const LADDER: BotKind[] = ['hard', 'medium', 'easy', 'random'];
 
 function botMatch(games: number): void {
   const totals = Object.fromEntries(

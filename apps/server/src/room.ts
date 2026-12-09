@@ -856,6 +856,8 @@ export class Room {
         // A bot must never stall the table: log it and let the deadline fallback handle the seat.
         this.log.error({ seq: this.seq, seat, code: err.code }, 'bot move rejected');
       }
+      // A Hard bot thinks for up to a few hundred milliseconds: let other rooms run in between.
+      await new Promise<void>((resolve) => setImmediate(resolve));
     }
   }
 

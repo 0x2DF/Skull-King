@@ -13,7 +13,7 @@ import { Portrait } from './Portrait.tsx';
 import { Chat } from './SidePanel.tsx';
 import { SoundToggle } from './SoundToggle.tsx';
 
-const BOT_LABELS: Record<BotLevel, string> = { easy: 'Easy', medium: 'Medium' };
+const BOT_LABELS: Record<BotLevel, string> = { easy: 'Easy', medium: 'Medium', hard: 'Hard' };
 
 type RoundChoice = HandSizePreset | 'standard';
 
