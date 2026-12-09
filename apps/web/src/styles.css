@@ -190,6 +190,30 @@ label {
   margin-bottom: 12px;
 }
 
+.settings fieldset {
+  display: grid;
+  gap: 6px;
+  border: 1px solid #2a4a55;
+  border-radius: 8px;
+  padding: 8px 12px 10px;
+}
+.settings legend {
+  color: var(--text);
+  padding: 0 6px;
+}
+label.toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.seat-name .chip.bot {
+  border-radius: 6px;
+  width: auto;
+  padding: 0 5px;
+  margin-left: 6px;
+  font-size: 0.7em;
+}
+
 .table-screen {
   display: grid;
   grid-template-rows: auto 1fr;
