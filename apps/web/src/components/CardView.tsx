@@ -1,0 +1,57 @@
+import { motion } from 'framer-motion';
+import { cardKind, type CardId } from '@skull-king/engine';
+import { SuitBadge } from './SuitBadge.tsx';
+import { artId, artUrl, cardLabel, CARD_BACK } from '../cards.ts';
+
+interface Props {
+  card?: CardId;
+  as?: 'pirate' | 'escape';
+  faceDown?: boolean;
+  dimmed?: boolean;
+  highlight?: boolean;
+  onClick?: () => void;
+  /** Where the card flies in from, as an offset in px. */
+  from?: { x: number; y: number };
+  small?: boolean;
+}
+
+export function CardView({ card, as, faceDown, dimmed, highlight, onClick, from, small }: Props) {
+  const src = artUrl(faceDown || card === undefined ? CARD_BACK : artId(card, as));
+  const label = faceDown || card === undefined ? 'Face-down card' : cardLabel(card, as);
+  const cls = ['card', small && 'small', dimmed && 'dimmed', highlight && 'highlight']
+    .filter(Boolean)
+    .join(' ');
+  const kind = faceDown || card === undefined ? null : cardKind(card);
+  const img = (
+    <>
+      <img src={src} alt="" draggable={false} />
+      {kind?.kind === 'number' && <SuitBadge suit={kind.suit} value={kind.value} />}
+    </>
+  );
+  const anim = from
+    ? {
+        initial: { x: from.x, y: from.y, opacity: 0, scale: 0.8 },
+        animate: { x: 0, y: 0, opacity: 1, scale: 1 },
+      }
+    : {};
+  if (onClick) {
+    return (
+      <motion.button
+        type="button"
+        className={cls}
+        aria-label={label}
+        aria-disabled={dimmed || undefined}
+        onClick={onClick}
+        layout
+        {...anim}
+      >
+        {img}
+      </motion.button>
+    );
+  }
+  return (
+    <motion.div className={cls} role="img" aria-label={label} {...anim}>
+      {img}
+    </motion.div>
+  );
+}

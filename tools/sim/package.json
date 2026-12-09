@@ -1,0 +1,14 @@
+{
+  "name": "@skull-king/sim",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node src/main.ts",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@skull-king/bots": "workspace:*",
+    "@skull-king/engine": "workspace:*"
+  }
+}

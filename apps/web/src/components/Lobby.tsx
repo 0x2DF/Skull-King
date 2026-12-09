@@ -1,0 +1,552 @@
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { HAND_SIZE_PRESETS, type HandSizePreset } from '@skull-king/engine';
+import {
+  AVATARS,
+  BOT_LEVELS,
+  type Avatar,
+  type BotLevel,
+  type RoomConfig,
+} from '@skull-king/protocol';
+import { artUrl } from '../cards.ts';
+import { useStore } from '../state/store.ts';
+import { Portrait } from './Portrait.tsx';
+import { Chat } from './SidePanel.tsx';
+import { SoundToggle } from './SoundToggle.tsx';
+
+const BOT_LABELS: Record<BotLevel, string> = { easy: 'Easy', medium: 'Medium', hard: 'Hard' };
+
+type RoundChoice = HandSizePreset | 'standard';
+
+const ROUND_CHOICES: Record<RoundChoice, { name: string; about: string }> = {
+  standard: { name: 'Standard', about: '10 rounds, from 1 card up to 10' },
+  evenKeeled: { name: 'Even Keeled', about: '10 rounds of 2, 4, 6, 8 and 10 cards, twice each' },
+  skipToTheBrawl: { name: 'Skip to the Brawl', about: '5 big rounds, from 6 cards up to 10' },
+  swiftNSaltySkirmish: { name: 'Swift-n-Salty Skirmish', about: '5 rounds of 5 cards' },
+  broadsideBarrage: { name: 'Broadside Barrage', about: '10 rounds of 10 cards' },
+  whirlpool: { name: 'Whirlpool', about: '10 rounds of 9, 7, 5, 3 and 1 cards, twice each' },
+  pastYourBedtime: { name: 'Past Your Bedtime', about: 'A single round of 1 card' },
+};
+
+const handSizesOf = (choice: RoundChoice): readonly number[] =>
+  choice === 'standard' ? [1, 2, 3, 4, 5, 6, 7, 8, 9, 10] : HAND_SIZE_PRESETS[choice];
+
+/** One bubble per schedule, each drawing its rounds as bars as tall as the hand it deals. */
+function RoundPicker({
+  value,
+  disabled,
+  onChange,
+}: {
+  value: RoundChoice;
+  disabled: boolean;
+  onChange: (choice: RoundChoice) => void;
+}) {
+  const row = useRef<HTMLDivElement>(null);
+  const scroll = (direction: -1 | 1) =>
+    row.current?.scrollBy({ left: direction * row.current.clientWidth * 0.8, behavior: 'smooth' });
+  return (
+    <div className="carousel">
+      <button
+        type="button"
+        className="carousel-arrow"
+        aria-label="Earlier round options"
+        onClick={() => scroll(-1)}
+      >
+        ‹
+      </button>
+      <div className="rounds" ref={row} role="radiogroup" aria-label="Rounds">
+        {(Object.keys(ROUND_CHOICES) as RoundChoice[]).map((k) => (
+          <label key={k} className="round-option">
+            <input
+              type="radio"
+              name="rounds"
+              className="visually-hidden"
+              checked={value === k}
+              disabled={disabled}
+              onChange={() => onChange(k)}
+            />
+            <span className="round-bars" aria-hidden="true">
+              {handSizesOf(k).map((cards, i) => (
+                <i key={i} style={{ height: `${cards * 10}%` }} />
+              ))}
+            </span>
+            <strong>{ROUND_CHOICES[k].name}</strong>
+            <span className="round-about">{ROUND_CHOICES[k].about}</span>
+          </label>
+        ))}
+      </div>
+      <button
+        type="button"
+        className="carousel-arrow"
+        aria-label="More round options"
+        onClick={() => scroll(1)}
+      >
+        ›
+      </button>
+    </div>
+  );
+}
+
+const SPECIAL_CARDS = [
+  { key: 'tigress', name: 'Tigress', art: 7 },
+  { key: 'loot', name: 'Loot', art: 71 },
+  { key: 'kraken', name: 'Kraken', art: 73 },
+  { key: 'whale', name: 'White Whale', art: 74 },
+] as const;
+
+/** The optional cards as their own art, washed green when in the deck and red when left out. */
+function SpecialCards({
+  cards,
+  disabled,
+  onChange,
+}: {
+  cards: RoomConfig['cards'];
+  disabled: boolean;
+  onChange: (cards: RoomConfig['cards']) => void;
+}) {
+  const count = SPECIAL_CARDS.filter((c) => cards[c.key]).length;
+  const all = count === SPECIAL_CARDS.length;
+  return (
+    <>
+      <Switch
+        label="All special cards"
+        about={`${count} of ${SPECIAL_CARDS.length} in the deck`}
+        art={SPECIAL_CARDS.map((c) => c.art)}
+        checked={all}
+        mixed={count > 0 && !all}
+        disabled={disabled}
+        onChange={(on) => onChange({ tigress: on, loot: on, kraken: on, whale: on })}
+      />
+      <div className="special-cards">
+        {SPECIAL_CARDS.map((c) => (
+          <label key={c.key} className="special-card">
+            <input
+              type="checkbox"
+              className="visually-hidden"
+              aria-label={c.name}
+              checked={cards[c.key]}
+              disabled={disabled}
+              onChange={(e) => onChange({ ...cards, [c.key]: e.target.checked })}
+            />
+            <span className="special-art">
+              <img src={artUrl(c.art)} alt="" />
+            </span>
+            <span>{c.name}</span>
+          </label>
+        ))}
+      </div>
+    </>
+  );
+}
+
+/** An on/off setting as a plaque: some card art, what it does, and a sliding switch. */
+function Switch({
+  label,
+  about,
+  art,
+  checked,
+  mixed = false,
+  disabled,
+  onChange,
+}: {
+  label: string;
+  about: string;
+  art: readonly number[];
+  checked: boolean;
+  /** Some, but not all, of what this switch governs is on. */
+  mixed?: boolean;
+  disabled: boolean;
+  onChange: (v: boolean) => void;
+}) {
+  const input = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (input.current) input.current.indeterminate = mixed;
+  }, [mixed, checked]);
+  return (
+    <label className="switch">
+      <input
+        ref={input}
+        type="checkbox"
+        className="visually-hidden"
+        aria-label={label}
+        checked={checked}
+        disabled={disabled}
+        onChange={(e) => onChange(e.target.checked)}
+      />
+      <span className="switch-art" aria-hidden="true">
+        {art.map((id) => (
+          <img key={id} src={artUrl(id)} alt="" />
+        ))}
+      </span>
+      <span className="switch-text">
+        <strong>{label}</strong>
+        <span>{about}</span>
+      </span>
+      <span className="switch-track" aria-hidden="true" />
+    </label>
+  );
+}
+
+const faceName = (avatar: Avatar) =>
+  avatar
+    .split('-')
+    .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
+    .join(' ');
+
+/** The faces nobody is wearing, to swap your own for one of them. */
+function FacePicker({ taken, onPick }: { taken: Avatar[]; onPick: (avatar: Avatar) => void }) {
+  return (
+    <div className="face-picker" role="group" aria-label="Choose your face">
+      {AVATARS.filter((a) => !taken.includes(a)).map((a) => (
+        <button
+          key={a}
+          type="button"
+          className="face-btn"
+          aria-label={faceName(a)}
+          title={faceName(a)}
+          onClick={() => onPick(a)}
+        >
+          <Portrait avatar={a} />
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** A group of settings that folds away, showing what is chosen while it is shut. */
+function Group({ title, note, children }: { title: string; note: string; children: ReactNode }) {
+  return (
+    <details className="group" open>
+      <summary>
+        <strong>{title}</strong>
+        <span>{note}</span>
+      </summary>
+      <div className="group-body">{children}</div>
+    </details>
+  );
+}
+
+/** The room code spelt out in tiles, with a button that copies the invite link. */
+function RoomCode({ code }: { code: string }) {
+  const [copied, setCopied] = useState(false);
+  useEffect(() => {
+    if (!copied) return;
+    const id = setTimeout(() => setCopied(false), 1600);
+    return () => clearTimeout(id);
+  }, [copied]);
+  const link = `${location.origin}${location.pathname}#${code}`;
+  return (
+    <div className="room-code">
+      <h2 aria-label={`Room ${code}`}>
+        <span className="room-label">Room</span>
+        <span className="tiles">
+          {[...code].map((letter, i) => (
+            <span key={i}>{letter}</span>
+          ))}
+        </span>
+      </h2>
+      <button
+        type="button"
+        className="btn icon-btn"
+        aria-label="Copy invite link"
+        title="Copy invite link"
+        onClick={() => void navigator.clipboard?.writeText(link).then(() => setCopied(true))}
+      >
+        {copied ? <Icon name="check" /> : <Icon name="copy" />}
+      </button>
+      <span className="copied" role="status">
+        {copied ? 'Link copied' : ''}
+      </span>
+    </div>
+  );
+}
+
+const ICONS = {
+  copy: 'M8 2h11a2 2 0 012 2v12h-2V4H8zM5 6h9a2 2 0 012 2v12a2 2 0 01-2 2H5a2 2 0 01-2-2V8a2 2 0 012-2zm0 2v12h9V8z',
+  check: 'M9.5 17.6L3.7 11.8l2.5-2.5 3.3 3.3 8.3-8.3 2.5 2.5z',
+  door: 'M4 3h11v6h-2V5H8l3 2v10h2v-2h2v4h-4v3l-7-3zm13 5l5 4-5 4v-3h-6v-2h6z',
+};
+
+function Icon({ name }: { name: keyof typeof ICONS }) {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <path d={ICONS[name]} fill="currentColor" />
+    </svg>
+  );
+}
+
+const secs = (ms: number) => `${ms / 1000}s`;
+
+function Timeout({
+  label,
+  value,
+  options,
+  disabled,
+  onChange,
+}: {
+  label: string;
+  value: number;
+  /** The slider's stops, shortest first. */
+  options: number[];
+  disabled: boolean;
+  onChange: (ms: number) => void;
+}) {
+  // A time set some other way sits on the nearest stop, and the readout still shows it exactly.
+  const gaps = options.map((o) => Math.abs(o - value));
+  const index = gaps.indexOf(Math.min(...gaps));
+  return (
+    <div className="timeout">
+      <div className="row between">
+        <span>{label}</span>
+        <strong>{secs(value)}</strong>
+      </div>
+      <input
+        type="range"
+        min={0}
+        max={options.length - 1}
+        step={1}
+        value={index}
+        disabled={disabled}
+        aria-label={label}
+        aria-valuetext={secs(value)}
+        onChange={(e) => onChange(options[Number(e.target.value)] ?? value)}
+      />
+      <div className="ticks" aria-hidden="true">
+        {options.map((o) => (
+          <span key={o}>{secs(o)}</span>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/** Which named hand-size preset the config uses ('standard' when none is set). */
+function presetOf(handSizes: number[] | undefined): HandSizePreset | 'standard' {
+  if (!handSizes) return 'standard';
+  const hit = (Object.keys(HAND_SIZE_PRESETS) as HandSizePreset[]).find(
+    (k) => JSON.stringify(HAND_SIZE_PRESETS[k]) === JSON.stringify(handSizes),
+  );
+  return hit ?? 'standard';
+}
+
+export function Lobby() {
+  const view = useStore((s) => s.view);
+  const send = useStore((s) => s.send);
+  const leave = useStore((s) => s.leave);
+  const [botLevel, setBotLevel] = useState<BotLevel>('medium');
+  const [picking, setPicking] = useState(false);
+  if (!view) return null;
+  const host = view.hostId === view.you.id;
+  const set = (patch: Partial<RoomConfig>) =>
+    send('setConfig', { config: { ...view.config, ...patch } });
+  const t = view.config.timeouts;
+  const ready = view.members.find((m) => m.id === view.you.id)?.ready ?? false;
+  const rounds = presetOf(view.config.handSizes);
+  const canStart = host && view.members.length >= 3;
+
+  return (
+    <main className="lobby">
+      <div className="row between">
+        <RoomCode code={view.code} />
+        <SoundToggle />
+      </div>
+      <div className="lobby-grid">
+        <section className="crew">
+          <h3>Crew ({view.members.length}/8)</h3>
+          <ul className="members">
+            {view.members.map((m) => (
+              <li key={m.id} className={m.connected ? '' : 'offline'}>
+                <span className="face">
+                  {m.id === view.hostId && (
+                    <span className="crown" role="img" aria-label="Host" title="Host">
+                      👑
+                    </span>
+                  )}
+                  {m.id === view.you.id ? (
+                    <button
+                      type="button"
+                      className="face-btn"
+                      aria-label="Change your face"
+                      title="Change your face"
+                      aria-expanded={picking}
+                      onClick={() => setPicking(!picking)}
+                    >
+                      <Portrait avatar={m.avatar} />
+                    </button>
+                  ) : (
+                    <Portrait avatar={m.avatar} />
+                  )}
+                </span>
+                <span className="member-name">
+                  {m.name}
+                  {m.bot && ` (bot, ${BOT_LABELS[m.bot] ?? m.bot})`}
+                  {m.id === view.you.id && ' (you)'}
+                  {!m.connected && ' — disconnected'}
+                </span>
+                <span className="row">
+                  {m.ready && <span className="ready">ready</span>}
+                  {host && m.id !== view.you.id && (
+                    <button
+                      className="btn small ghost"
+                      onClick={() => send('kick', { playerId: m.id })}
+                    >
+                      {m.bot ? 'Remove' : 'Kick'}
+                    </button>
+                  )}
+                </span>
+                {picking && m.id === view.you.id && (
+                  <FacePicker
+                    taken={view.members.map((other) => other.avatar)}
+                    onPick={(avatar) => {
+                      send('setAvatar', { avatar });
+                      setPicking(false);
+                    }}
+                  />
+                )}
+              </li>
+            ))}
+          </ul>
+          {host && (
+            <div className="row add-bot">
+              <label>
+                Bot level
+                <select value={botLevel} onChange={(e) => setBotLevel(e.target.value as BotLevel)}>
+                  {BOT_LEVELS.map((level) => (
+                    <option key={level} value={level}>
+                      {BOT_LABELS[level]}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <button
+                className="btn"
+                disabled={view.members.length >= 8}
+                onClick={() => send('addBot', { level: botLevel })}
+              >
+                Add bot
+              </button>
+            </div>
+          )}
+          <div className="row">
+            <button
+              className="btn ready-btn"
+              aria-label="Toggle ready"
+              aria-pressed={ready}
+              title={ready ? 'Ready. Click to stand down' : 'Click when you are ready'}
+              onClick={() => send('ready', { ready: !ready })}
+            >
+              <Icon name="check" />
+            </button>
+            <button
+              className="btn leave-btn"
+              aria-label="Leave"
+              title="Leave the room"
+              onClick={leave}
+            >
+              <Icon name="door" />
+            </button>
+          </div>
+        </section>
+        <section>
+          {!host && <p className="muted">Only the host can change the settings.</p>}
+          <div className="settings">
+            <Group title="Settings" note={`${secs(t.bidMs)} bid, ${secs(t.playMs)} turn`}>
+              <Timeout
+                label="Bidding time"
+                value={t.bidMs}
+                options={[15000, 30000, 60000, 120000]}
+                disabled={!host}
+                onChange={(bidMs) => set({ timeouts: { ...t, bidMs } })}
+              />
+              <Timeout
+                label="Turn time"
+                value={t.playMs}
+                options={[10000, 20000, 30000, 60000]}
+                disabled={!host}
+                onChange={(playMs) => set({ timeouts: { ...t, playMs } })}
+              />
+              <Timeout
+                label="Ability time"
+                value={t.abilityMs}
+                options={[10000, 20000, 30000, 60000]}
+                disabled={!host}
+                onChange={(abilityMs) => set({ timeouts: { ...t, abilityMs } })}
+              />
+              <Switch
+                label="Bot trash talk"
+                about="Bots taunt the crew in chat during the game"
+                art={[2]}
+                checked={view.config.botChatter ?? false}
+                disabled={!host}
+                onChange={(botChatter) => set({ botChatter })}
+              />
+            </Group>
+            <Group
+              title="Rounds"
+              note={`${ROUND_CHOICES[rounds].name} · ${Object.keys(ROUND_CHOICES).length} options`}
+            >
+              <RoundPicker
+                value={rounds}
+                disabled={!host}
+                onChange={(k) => {
+                  const rest = { ...view.config };
+                  delete rest.handSizes;
+                  send('setConfig', {
+                    config:
+                      k === 'standard' ? rest : { ...rest, handSizes: [...HAND_SIZE_PRESETS[k]] },
+                  });
+                }}
+              />
+            </Group>
+            <Group
+              title="Special cards"
+              note={`${Object.values(view.config.cards).filter(Boolean).length} of 4 cards, abilities ${view.config.pirateAbilities ? 'on' : 'off'}`}
+            >
+              <SpecialCards
+                cards={view.config.cards}
+                disabled={!host}
+                onChange={(cards) => set({ cards })}
+              />
+              <Switch
+                label="Pirate abilities"
+                about="Each pirate who takes a trick gets a special power"
+                art={[6, 2, 5, 4, 3]}
+                checked={view.config.pirateAbilities}
+                disabled={!host}
+                onChange={(pirateAbilities) => set({ pirateAbilities })}
+              />
+            </Group>
+            <Group title="Scoring" note={view.config.scoring === 'rascal' ? 'Rascal' : 'Classic'}>
+              <select
+                aria-label="Scoring system"
+                value={view.config.scoring}
+                disabled={!host}
+                onChange={(e) => {
+                  const scoring = e.target.value as RoomConfig['scoring'];
+                  set(scoring === 'rascal' ? { scoring } : { scoring, cannon: false });
+                }}
+              >
+                <option value="classic">Classic</option>
+                <option value="rascal">Rascal</option>
+              </select>
+              <Switch
+                label="Cannonball / Grapeshot"
+                about="Rascal scoring only: choose your shot each round"
+                art={[5]}
+                checked={view.config.cannon}
+                disabled={!host || view.config.scoring !== 'rascal'}
+                onChange={(cannon) => set({ cannon })}
+              />
+            </Group>
+          </div>
+          <button className="btn primary" disabled={!canStart} onClick={() => send('start', {})}>
+            {host ? 'Start game' : 'Waiting for the host…'}
+          </button>
+          {host && view.members.length < 3 && (
+            <p className="muted">At least 3 players are needed.</p>
+          )}
+        </section>
+      </div>
+      <Chat />
+    </main>
+  );
+}

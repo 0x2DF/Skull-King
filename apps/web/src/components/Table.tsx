@@ -1,0 +1,252 @@
+import { AnimatePresence } from 'framer-motion';
+import { useCallback, useEffect, useRef, type CSSProperties } from 'react';
+import { resolveTrick, type GameView, type Trick } from '@skull-king/engine';
+import { flyFrom, seatPosition } from '../layout.ts';
+import { useGameKeys, useServerNow, useTrickDisplay } from '../hooks.ts';
+import { useStore } from '../state/store.ts';
+import { CardView } from './CardView.tsx';
+import { AbilityPanel } from './Ability.tsx';
+import { Hand } from './Hand.tsx';
+import { Portrait } from './Portrait.tsx';
+import { RoundSummary } from './RoundSummary.tsx';
+import { SidePanel } from './SidePanel.tsx';
+import { SoundToggle } from './SoundToggle.tsx';
+
+const tricksWon = (g: GameView, seat: number) => {
+  let n = 0;
+  for (const t of g.tricks) if (t.done && t.winner === seat) n++;
+  return n;
+};
+
+function SeatBadge({ g, seat, rel }: { g: GameView; seat: number; rel: number }) {
+  const members = useStore((s) => s.view?.members);
+  const now = useServerNow();
+  const n = g.seats.length;
+  const pos = seatPosition(rel, n);
+  const me = seat === g.viewer;
+  const member = members?.find((m) => m.id === g.seats[seat]?.id);
+  const phase = g.phase;
+  const active =
+    (phase.t === 'playing' && phase.turn === seat) ||
+    (phase.t === 'bidding' && !g.hasBid[seat]) ||
+    (phase.t === 'cannon' && !g.hasLoaded[seat]) ||
+    ((phase.t === 'ability' || phase.t === 'wager' || phase.t === 'bidAdjust') &&
+      phase.actor === seat);
+  const t = g.config.timeouts;
+  const total = phase.t === 'bidding' ? t.bidMs : phase.t === 'playing' ? t.playMs : t.abilityMs;
+  const deadline = 'deadline' in phase ? phase.deadline : 0;
+  const frac = active && deadline ? Math.max(0, Math.min(1, (deadline - now) / total)) : 0;
+  const bid = g.bids[seat] ?? null;
+  const won = tricksWon(g, seat);
+  // How the bid is going, once there is something to say about it.
+  const tally = bid === null || won < bid ? '' : won === bid ? 'met' : 'over';
+  return (
+    <div
+      className={`seat ${active ? 'active' : ''} ${me ? 'me' : ''}`}
+      style={{ '--x': `${pos.x}%`, '--y': `${pos.y}%` } as CSSProperties}
+      role="group"
+      aria-label={`${g.seats[seat]?.name}${me ? ' (you)' : ''}`}
+    >
+      <div className="seat-face">
+        <Portrait avatar={member?.avatar} />
+        {seat === g.dealer && (
+          <span className="chip dealer" title="Dealer">
+            D
+          </span>
+        )}
+        <span className={`coin ${(g.scores[seat] ?? 0) < 0 ? 'debt' : ''}`} title="Score">
+          {g.scores[seat]}
+        </span>
+      </div>
+      <div className="seat-name">
+        {g.seats[seat]?.name}
+        {member?.bot && (
+          <span className="chip bot" title={`Bot (${member.bot})`}>
+            bot
+          </span>
+        )}
+        {member && !member.connected && (
+          <span className="away" title="Disconnected">
+            {' '}
+            ⚠
+          </span>
+        )}
+      </div>
+      <div className={`seat-stats ${tally}`}>
+        {bid !== null ? (
+          <>
+            bid {bid} · won {won}
+          </>
+        ) : g.hasBid[seat] ? (
+          'bid placed'
+        ) : (
+          'no bid yet'
+        )}
+      </div>
+      {((g.wagers[seat] ?? 0) > 0 || g.loads[seat] === 'cannonball') && (
+        <div className="seat-extra">
+          {(g.wagers[seat] ?? 0) > 0 && `wager ${g.wagers[seat]}`}
+          {g.loads[seat] === 'cannonball' && ' cannonball'}
+        </div>
+      )}
+      {active && (
+        <div
+          className="timer"
+          role="progressbar"
+          aria-label="Time left"
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={Math.round(frac * 100)}
+        >
+          <div style={{ width: `${frac * 100}%` }} />
+        </div>
+      )}
+    </div>
+  );
+}
+
+function CenterTrick({ g, trick, held }: { g: GameView; trick: Trick | null; held: boolean }) {
+  const n = g.seats.length;
+  const me = g.viewer === 'spectator' ? 0 : g.viewer;
+  const winIdx = trick && trick.plays.length ? resolveTrick(trick.plays) : null;
+  return (
+    <div className={`trick ${n >= 6 ? 'crowd' : ''}`} aria-live="polite">
+      {!trick?.plays.length && (g.phase.t === 'bidding' || g.phase.t === 'playing') && (
+        <div className="trick-empty">
+          {g.phase.t === 'bidding' ? 'Name your bid' : `Trick ${g.tricks.length || 1}`}
+        </div>
+      )}
+      <AnimatePresence>
+        {trick?.plays.map((p, i) => (
+          <div className="trick-card" key={`${g.round}-${trick.leader}-${i}`}>
+            <CardView
+              card={p.card}
+              {...(p.as && { as: p.as })}
+              highlight={winIdx === i}
+              from={flyFrom((p.seat - me + n) % n, n)}
+            />
+            <span className="trick-name">{g.seats[p.seat]?.name}</span>
+          </div>
+        ))}
+      </AnimatePresence>
+      {held && trick?.winner != null && (
+        <div className="trick-winner">{g.seats[trick.winner]?.name} wins the trick</div>
+      )}
+    </div>
+  );
+}
+
+/** How long "1" waits for a "0" when 10 is a possible bid. */
+const TWO_DIGIT_MS = 700;
+
+function BidButtons({ max }: { max: number }) {
+  const placeBid = useStore((s) => s.placeBid);
+  const one = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => clearTimeout(one.current ?? undefined), []);
+  useGameKeys(
+    useCallback(
+      (e) => {
+        if (!/^[0-9]$/.test(e.key) || e.repeat) return;
+        let n = Number(e.key);
+        if (one.current) {
+          clearTimeout(one.current);
+          one.current = null;
+          if (n === 0) n = 10;
+        } else if (n === 1 && max >= 10) {
+          one.current = setTimeout(() => placeBid(1), TWO_DIGIT_MS);
+          return;
+        }
+        if (n <= max) placeBid(n);
+      },
+      [max, placeBid],
+    ),
+  );
+  return (
+    <div className="bid-picker" role="group" aria-label="Place your bid">
+      <p className="status">How many tricks will you win?</p>
+      <div className="row wrap">
+        {Array.from({ length: max + 1 }, (_, n) => (
+          <button key={n} className="btn bid" onClick={() => placeBid(n)} aria-label={`Bid ${n}`}>
+            {n}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function BidPicker({ g }: { g: GameView }) {
+  const me = g.viewer;
+  if (me === 'spectator' || g.phase.t !== 'bidding') return null;
+  if (g.hasBid[me]) {
+    const waiting = g.seats.filter((_, i) => !g.hasBid[i]).map((s) => s.name);
+    return <p className="status">Waiting for {waiting.join(', ') || 'everyone'}…</p>;
+  }
+  return <BidButtons max={g.handCounts[me] ?? 0} />;
+}
+
+export function Table() {
+  const view = useStore((s) => s.view);
+  const g = view?.game;
+  const { trick, held } = useTrickDisplay(g?.tricks ?? [], g?.round ?? 0);
+  if (!view || !g) return null;
+  const n = g.seats.length;
+  const me = g.viewer === 'spectator' ? 0 : g.viewer;
+  const myTurn = g.phase.t === 'playing' && g.phase.turn === g.viewer;
+  const status =
+    g.phase.t === 'playing'
+      ? myTurn
+        ? 'Your turn — play a card'
+        : `${g.seats[g.phase.turn]?.name}'s turn`
+      : '';
+
+  return (
+    <div className="table-screen">
+      <header className="topbar">
+        <span className="wordmark">Skull King</span>
+        <div className="voyage">
+          <span className="voyage-label">
+            Round {g.round + 1} / {g.config.handSizes.length}
+          </span>
+          {/* One mark per round, numbered with the cards it deals. */}
+          <ol aria-hidden="true">
+            {g.config.handSizes.map((cards, i) => (
+              <li key={i} className={i < g.round ? 'past' : i === g.round ? 'now' : ''}>
+                {cards}
+              </li>
+            ))}
+          </ol>
+        </div>
+        <span className="row topbar-end">
+          <span className="room-tag">Room {view.code}</span>
+          <SoundToggle />
+        </span>
+      </header>
+      {view.paused && (
+        <div className="banner pause" role="status">
+          Game paused — waiting for a player to return
+        </div>
+      )}
+      <div className="main">
+        <section className="felt" aria-label="Table">
+          <div className="oval">
+            {g.seats.map((_, seat) => (
+              <SeatBadge key={seat} g={g} seat={seat} rel={(seat - me + n) % n} />
+            ))}
+            <CenterTrick g={g} trick={trick} held={held} />
+          </div>
+          <div className={`dock ${myTurn ? 'mine' : ''}`}>
+            <p className={`status ${myTurn ? 'mine' : ''}`} role="status">
+              {status}
+            </p>
+            <BidPicker g={g} />
+            <AbilityPanel g={g} />
+            <Hand />
+          </div>
+        </section>
+        <SidePanel />
+      </div>
+      {g.phase.t === 'roundEnd' && !held && <RoundSummary g={g} />}
+    </div>
+  );
+}
