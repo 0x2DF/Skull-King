@@ -1,5 +1,12 @@
 import { randomBytes, randomInt, randomUUID } from 'node:crypto';
-import { botFor, storedBotLevel, toAction, trashTalk, type Rng } from '@skull-king/bots';
+import {
+  createBot,
+  storedBotLevel,
+  toAction,
+  trashTalk,
+  type Bot,
+  type Rng,
+} from '@skull-king/bots';
 import {
   createGame,
   defaultHandSizes,
@@ -528,6 +535,7 @@ export class Room {
     this.game = created;
     this.status = 'playing';
     this.gameId = randomUUID();
+    this.brains.clear();
     this.actionSeq = 0;
     this.actionLog = [];
     this.deps.metrics.inc('gamesStarted');
@@ -782,7 +790,7 @@ export class Room {
       const game = this.game;
       if (!game || game.turnId !== turnId) break;
       if (!this.pendingSeats().includes(seat)) continue;
-      const move = botFor('medium').move(viewFor(game, seat), this.rand);
+      const move = createBot('medium').move(viewFor(game, seat), this.rand);
       if (move) await this.apply(toAction(move, seat, this.deps.now()));
     }
     if (this.game && this.game.turnId === turnId) {
@@ -792,6 +800,18 @@ export class Room {
   }
 
   private rand: Rng = () => (this.deps.botRng ?? Math.random)();
+
+  /** Each bot seat keeps one bot for the game, so it remembers what it has been shown. */
+  private brains = new Map<string, Bot>();
+  private brain(rec: MemberRec, level: BotLevel): Bot {
+    const key = `${this.gameId}:${rec.id}:${level}`;
+    let bot = this.brains.get(key);
+    if (!bot) {
+      bot = createBot(level);
+      this.brains.set(key, bot);
+    }
+    return bot;
+  }
 
   private clearBotTimer(): void {
     if (this.botTimer) clearTimeout(this.botTimer);
@@ -829,7 +849,7 @@ export class Room {
       const game = this.game;
       if (!rec?.bot || !game || game.turnId !== turnId) continue;
       if (!this.pendingSeats().includes(seat)) continue;
-      const move = botFor(rec.bot).move(viewFor(game, seat), this.rand);
+      const move = this.brain(rec, rec.bot).move(viewFor(game, seat), this.rand);
       if (!move) continue;
       const err = await this.apply(toAction(move, seat, this.deps.now()));
       if (err) {
@@ -855,6 +875,7 @@ export class Room {
     hostId: string;
   }): Promise<void> {
     this.gameId = opts.gameId;
+    this.brains.clear();
     this.game = opts.state;
     this.actionSeq = opts.actionSeq;
     this.status = opts.state.phase.t === 'gameOver' ? 'finished' : 'playing';

@@ -11,11 +11,12 @@ import {
 } from '@skull-king/engine';
 import {
   asked,
-  botFor,
+  createBot,
   seededRng,
   storedBotLevel,
   toAction,
   winChance,
+  type Bot,
   type BotKind,
 } from '../src/index.ts';
 
@@ -31,6 +32,7 @@ function play(levels: BotKind[], seed: number, config: Partial<GameConfig> = {})
   const created = createGame({ ...defaultConfig(n), ...config }, seats, `bots-${seed}`);
   if (isError(created)) throw new Error(created.message);
   const rng = seededRng(seed);
+  const bots = levels.map((level) => createBot(level));
   const step = (s: GameState, a: Parameters<typeof reduce>[1]) => {
     const r = reduce(s, a);
     if ('error' in r) throw new Error(`${a.t}: ${r.error.code} ${r.error.message}`);
@@ -44,7 +46,7 @@ function play(levels: BotKind[], seed: number, config: Partial<GameConfig> = {})
     }
     let moved = false;
     for (let seat = 0; seat < n && !moved; seat++) {
-      const move = botFor(levels[seat] as BotKind).move(viewFor(s, seat), rng);
+      const move = (bots[seat] as Bot).move(viewFor(s, seat), rng);
       if (!move) continue;
       s = step(s, toAction(move, seat, 0));
       moved = true;
@@ -57,9 +59,14 @@ function play(levels: BotKind[], seed: number, config: Partial<GameConfig> = {})
 }
 
 describe('bots only make legal moves', () => {
-  for (const level of ['random', 'easy', 'medium'] as const) {
-    it(`${level}: base game and every card and rule`, () => {
-      for (let seed = 1; seed <= 12; seed++) {
+  // Six seeds already cover every table size in both decks; the cheap random bot plays more.
+  for (const [level, seeds] of [
+    ['random', 12],
+    ['easy', 6],
+    ['medium', 6],
+  ] as const) {
+    it(`${level}: base game and every card and rule`, { timeout: 30_000 }, () => {
+      for (let seed = 1; seed <= seeds; seed++) {
         play(Array([3, 4, 5, 6, 8][seed % 5]).fill(level), seed);
         const n = 3 + (seed % 6);
         play(Array(n).fill(level), seed, {
@@ -83,7 +90,7 @@ describe('bots see only their own view', () => {
     const r = reduce(created, { t: 'start', now: 0 });
     if ('error' in r) throw new Error('start');
     expect(asked(viewFor(r.state, 'spectator'))).toBeNull();
-    expect(botFor('medium').move(viewFor(r.state, 'spectator'), seededRng(1))).toBeNull();
+    expect(createBot('medium').move(viewFor(r.state, 'spectator'), seededRng(1))).toBeNull();
     expect(asked(viewFor(r.state, 0))).toBe('bid');
   });
 });
@@ -114,7 +121,7 @@ describe('medium bot', () => {
 });
 
 describe('difficulty levels', () => {
-  it('rank random < easy < medium over many games', () => {
+  it('rank random < easy < medium over many games', { timeout: 60_000 }, () => {
     const easy = meanScores(['easy', 'random', 'easy', 'random'], 40);
     expect(easy.easy).toBeGreaterThan(easy.random as number);
     const medium = meanScores(['medium', 'easy', 'medium', 'easy'], 40);

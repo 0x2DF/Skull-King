@@ -1,18 +1,28 @@
-import { easyBot } from './easy.ts';
-import { mediumBot } from './medium.ts';
+import { createEasyBot } from './easy.ts';
+import { createMediumBot } from './medium.ts';
 import { randomBot } from './random.ts';
 import type { Bot, BotKind, BotLevel } from './types.ts';
 
 export * from './types.ts';
 export { trashTalk, type Taunt } from './chatter.ts';
+export { knowledge, knownVoids, Memory, sampleHands, type Knowledge } from './knowledge.ts';
 export { randomBot } from './random.ts';
-export { easyBot, EASY_BID_SLIP, EASY_PLAY_SLIP } from './easy.ts';
-export { mediumBot, winChance } from './medium.ts';
+export { createEasyBot, EASY_BID_SLIP, EASY_PLAY_SLIP } from './easy.ts';
+export { createMediumBot, MEDIUM_SAMPLES, winChance } from './medium.ts';
 
-const BOTS: Record<BotKind, Bot> = { random: randomBot, easy: easyBot, medium: mediumBot };
-
-export function botFor(level: BotKind): Bot {
-  return BOTS[level];
+/**
+ * A bot for one seat. Bots remember what they were shown (Juanita's look, Bendt's discards),
+ * so give each seat its own, and a fresh one each game.
+ */
+export function createBot(level: BotKind): Bot {
+  switch (level) {
+    case 'random':
+      return randomBot;
+    case 'easy':
+      return createEasyBot();
+    case 'medium':
+      return createMediumBot();
+  }
 }
 
 /**
