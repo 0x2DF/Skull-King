@@ -5,7 +5,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/0x2DF/Skull-King/actions/workflows/ci.yml"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/0x2DF/Skull-King/ci.yml?branch=redux&style=for-the-badge&label=CI&color=2d8a6e"></a>
+  <a href="https://github.com/0x2DF/Skull-King/actions/workflows/ci.yml"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/0x2DF/Skull-King/ci.yml?branch=master&style=for-the-badge&label=CI&color=2d8a6e"></a>
   <img alt="TypeScript strict" src="https://img.shields.io/badge/TypeScript-strict-3178c6?style=for-the-badge&logo=typescript&logoColor=white">
   <img alt="Node 26" src="https://img.shields.io/badge/Node-26-5fa04e?style=for-the-badge&logo=node.js&logoColor=white">
   <img alt="React" src="https://img.shields.io/badge/React-19-20232a?style=for-the-badge&logo=react&logoColor=61dafb">
@@ -38,7 +38,7 @@
 
 Skull King is a trick-taking game with a twist: before each round you **bid exactly how many tricks you will win**, and you are rewarded for being right, not for winning a lot. Pirates, mermaids, a Skull King and a pair of sea monsters keep that from ever being easy.
 
-This is a from-scratch rebuild of the earlier [Angular/Node version](https://github.com/0x2DF/Skull-King/tree/master) (still on `master`). It takes the rules from the 2021 Grandpa Beck's rulebook and puts them in one shared, deterministic engine, so the server, the browser and the bots can never disagree about what is legal.
+This is a from-scratch rebuild of the earlier [Angular/Node version](https://github.com/0x2DF/Skull-King/tree/6ea6eed89dfd53149e2689072b20a07bc34f55c3). It takes the rules from the 2021 Grandpa Beck's rulebook and puts them in one shared, deterministic engine, so the server, the browser and the bots can never disagree about what is legal.
 
 <table>
   <tr>
@@ -138,7 +138,6 @@ The full rule set, including every edge case and the rulings made where the rule
 ```sh
 git clone https://github.com/0x2DF/Skull-King.git
 cd Skull-King
-git checkout redux
 pnpm install
 ```
 
@@ -240,7 +239,7 @@ Property tests (fast-check) play random games with every card enabled and assert
 
 ## 📄 License and credits
 
-- The legacy code on the `master` branch is MIT-licensed. A license for this rewrite has not been chosen yet.
+- The [earlier version](https://github.com/0x2DF/Skull-King/tree/6ea6eed89dfd53149e2689072b20a07bc34f55c3) is MIT-licensed. A license for this rewrite has not been chosen yet.
 - **Skull King** is a game by Grandpa Beck's Games. The rules implemented here follow its 2021 rulebook, and the card art in `apps/web/public/cards` comes from scans of that edition. The box cover, and the banners and icons made from this art, are theirs too. The art belongs to its owners, is used here for private, non-commercial play, and is not covered by any license on this code.
 - Built on [Fastify](https://fastify.dev), [ws](https://github.com/websockets/ws), [React](https://react.dev), [Vite](https://vite.dev), [Zustand](https://zustand.docs.pmnd.rs), [Framer Motion](https://motion.dev), [zod](https://zod.dev), [Drizzle](https://orm.drizzle.team), [Vitest](https://vitest.dev) and [fast-check](https://fast-check.dev).
 
