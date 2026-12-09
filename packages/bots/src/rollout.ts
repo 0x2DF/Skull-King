@@ -25,10 +25,16 @@ export interface Deal {
 /** How often a simulated player plays a random card: a little noise keeps rollouts honest. */
 const ROLLOUT_SLIP = 0.1;
 
+/** A round played out: every finished trick, and the bids it is scored against. */
+export interface Rollout {
+  tricks: Trick[];
+  bids: number[];
+}
+
 /**
  * Play the rest of the round out, everyone using the greedy policy towards their bid. `first`,
- * if given, is the viewer's next card. Pirate abilities are not simulated. Returns every
- * finished trick of the round.
+ * if given, is the viewer's next card. Pirate abilities are not simulated: letting Harry move
+ * bids in rollouts made no measurable difference (see PLAN.md, M9).
  */
 export function playOut(
   deal: Deal,
@@ -36,7 +42,7 @@ export function playOut(
   handSize: number,
   first: PlayedCard | null,
   rng: Rng,
-): Trick[] {
+): Rollout {
   const n = deal.hands.length;
   const hands = deal.hands.map((h) => h.slice());
   const tricks = deal.tricks.slice();
@@ -69,16 +75,23 @@ export function playOut(
     leader = out.nextLeader ?? winner ?? leader;
     plays = [];
   }
-  return tricks;
+  return { tricks, bids: bids.slice() };
 }
 
-/** The viewer's score for a finished round, under the game's scoring and any load or wager. */
+/** What winning the game is worth, in round points, when the last round is played to win. */
+export const WIN_VALUE = 500;
+
+/**
+ * How good a played-out round is for the viewer: its score for the round, under the game's
+ * scoring and any load or wager. With `toWin`, in the last round of the game, winning the game
+ * counts for `WIN_VALUE` points more (half that for a shared win).
+ */
 export function myScore(
   view: GameView,
   me: SeatIdx,
-  bids: readonly number[],
-  tricks: readonly Trick[],
+  { tricks, bids }: Rollout,
   over: { load?: 'cannonball' | 'grapeshot'; wager?: 0 | 10 | 20 } = {},
+  toWin = false,
 ): number {
   const loads = view.loads.map((l, s) => (s === me && over.load ? over.load : (l ?? 'grapeshot')));
   const wagers = view.wagers.map((w, s) => (s === me && over.wager !== undefined ? over.wager : w));
@@ -88,5 +101,10 @@ export function myScore(
     loads,
     wagers,
   });
-  return result.seats[me]?.total ?? 0;
+  const mine = result.seats[me]?.total ?? 0;
+  if (!toWin || view.round !== view.config.handSizes.length - 1) return mine;
+  const final = view.scores.map((sc, s) => sc + (result.seats[s]?.total ?? 0));
+  const top = Math.max(...final.filter((_, s) => s !== me));
+  const total = final[me] as number;
+  return mine + (total > top ? WIN_VALUE : total === top ? WIN_VALUE / 2 : 0);
 }

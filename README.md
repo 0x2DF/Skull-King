@@ -226,6 +226,7 @@ pnpm test                  # unit, property-based and integration tests
 pnpm test:coverage         # the engine must stay at 95% line coverage
 pnpm sim -- --games 1000   # random games, every card and rule, checks invariants
 pnpm sim -- --bots         # bot levels against each other; prints mean scores
+pnpm sim -- --duel hard,medium --deals 100   # two bots on duplicate deals; paired score and win-rate gaps
 pnpm typecheck && pnpm lint
 ```
 

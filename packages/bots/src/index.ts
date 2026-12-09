@@ -10,8 +10,14 @@ export { knowledge, knownVoids, Memory, sampleHands, type Knowledge } from './kn
 export { randomBot } from './random.ts';
 export { createEasyBot, EASY_BID_SLIP, EASY_PLAY_SLIP } from './easy.ts';
 export { createMediumBot, MEDIUM_SAMPLES, winChance } from './medium.ts';
-export { createHardBot, HARD_BUDGET, type HardBudget } from './hard.ts';
-export { myScore, playOut, type Deal } from './rollout.ts';
+export {
+  createHardBot,
+  HARD_BUDGET,
+  HARD_OPTIONS,
+  type HardBudget,
+  type HardOptions,
+} from './hard.ts';
+export { myScore, playOut, WIN_VALUE, type Deal, type Rollout } from './rollout.ts';
 
 /**
  * A bot for one seat. Bots remember what they were shown (Juanita's look, Bendt's discards),

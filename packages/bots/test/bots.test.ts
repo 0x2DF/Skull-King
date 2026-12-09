@@ -14,6 +14,8 @@ import {
   asked,
   createBot,
   createHardBot,
+  myScore,
+  WIN_VALUE,
   seededRng,
   storedBotLevel,
   toAction,
@@ -164,6 +166,31 @@ describe('hard bot', () => {
     if ('error' in r) throw new Error(r.error.message);
     return { ...viewFor(r.state, 0), hand };
   }
+
+  it('values winning the game in the last round when playing to win', () => {
+    // Seat 0 takes the only trick with the Skull King on a bid of one (+20); the others make
+    // their zero bids (+10 each). That ties seat 0 with seat 1 for the game.
+    const played = {
+      bids: [1, 0, 0],
+      tricks: [
+        {
+          leader: 0,
+          plays: [
+            { seat: 0, card: 68 },
+            { seat: 1, card: 2 },
+            { seat: 2, card: 3 },
+          ],
+          done: true,
+          winner: 0,
+        },
+      ],
+    };
+    const last = { ...bidding([68]), scores: [100, 110, 0] };
+    expect(myScore(last, 0, played)).toBe(20);
+    expect(myScore(last, 0, played, {}, true)).toBe(20 + WIN_VALUE / 2);
+    const notLast = { ...last, config: { ...last.config, handSizes: [1, 1] } };
+    expect(myScore(notLast, 0, played, {}, true)).toBe(20);
+  });
 
   it('bids one with the Skull King alone and nothing with an Escape', () => {
     expect(createHardBot().move(bidding([68]), seededRng(1))).toEqual({ t: 'bid', n: 1 });

@@ -1,4 +1,11 @@
-import { createBot, seededRng, toAction, type BotKind } from '@skull-king/bots';
+import {
+  BOT_KINDS,
+  createBot,
+  seededRng,
+  toAction,
+  type Bot,
+  type BotKind,
+} from '@skull-king/bots';
 import {
   cardKind,
   checkInvariants,
@@ -156,12 +163,13 @@ export function playBotGame(
   seed: string,
   levels: BotKind[],
   config: GameConfig,
+  make: (level: BotKind) => Bot = createBot,
 ): { problem: string | null; scores: number[] } {
   const seats = levels.map((_, i) => ({ id: `p${i}`, name: `P${i}` }));
   const created = createGame(config, seats, seed);
   if (isError(created)) return { problem: `createGame: ${created.message}`, scores: [] };
   const rng = seededRng(seedToState(`bots:${seed}`));
-  const bots = levels.map((level) => createBot(level));
+  const bots = levels.map((level) => make(level));
   let state: GameState = created;
   const step = (a: Action): string | null => {
     const r = reduce(state, a);
@@ -227,7 +235,79 @@ function botMatch(games: number): void {
   process.exit(0);
 }
 
+/**
+ * Two bots in duplicate: every deal is played twice with the seats swapped, so the luck of the
+ * cards cancels out. Reports each bot's mean score and wins, and the paired differences in mean
+ * score and win rate per seat, each with its standard error. Deals `from`..`from + deals - 1`.
+ */
+export function duel(
+  a: BotKind,
+  b: BotKind,
+  deals: number,
+  from = 0,
+  make: (level: BotKind) => Bot = createBot,
+): void {
+  const totals = { a: { score: 0, seats: 0, wins: 0 }, b: { score: 0, seats: 0, wins: 0 } };
+  const points: number[] = [];
+  const wins: number[] = [];
+  for (let d = from; d < from + deals; d++) {
+    const players = [3, 4, 5, 6, 8][d % 5] as number;
+    const full = d % 2 === 1;
+    const config = full ? fullConfig(players, d) : defaultConfig(players);
+    let point = 0;
+    let win = 0;
+    for (const swap of [0, 1]) {
+      const sides = Array.from({ length: players }, (_, i) => ((i + swap) % 2 ? 'b' : 'a'));
+      const levels = sides.map((side) => (side === 'a' ? a : b));
+      const { problem, scores } = playBotGame(`duel-${d}`, levels, config, make);
+      if (problem) {
+        console.error(`deal ${d}: ${problem}`);
+        process.exit(1);
+      }
+      const best = Math.max(...scores);
+      const game = { a: { score: 0, seats: 0, wins: 0 }, b: { score: 0, seats: 0, wins: 0 } };
+      scores.forEach((score, i) => {
+        for (const t of [totals[sides[i] as 'a' | 'b'], game[sides[i] as 'a' | 'b']]) {
+          t.score += score;
+          t.seats++;
+          if (score === best) t.wins++;
+        }
+      });
+      point += (game.a.score / game.a.seats - game.b.score / game.b.seats) / 2;
+      win += (game.a.wins / game.a.seats - game.b.wins / game.b.seats) / 2;
+    }
+    points.push(point);
+    wins.push(win);
+  }
+  const stats = (xs: number[]) => {
+    const m = xs.reduce((x, y) => x + y, 0) / xs.length;
+    const sd = Math.sqrt(xs.reduce((x, y) => x + (y - m) ** 2, 0) / Math.max(1, xs.length - 1));
+    return { m, se: sd / Math.sqrt(xs.length) };
+  };
+  const line = (name: string, t: { score: number; seats: number; wins: number }) =>
+    `${name}: mean score ${(t.score / t.seats).toFixed(1)}, won ${((100 * t.wins) / t.seats).toFixed(1)}% of ${t.seats} seats`;
+  const p = stats(points);
+  const w = stats(wins);
+  console.log(line(a, totals.a));
+  console.log(line(b, totals.b));
+  console.log(`${a} - ${b} over ${deals} deals played both ways:`);
+  console.log(`  ${p.m.toFixed(1)} points a seat (± ${p.se.toFixed(1)} s.e.)`);
+  console.log(`  ${(100 * w.m).toFixed(1)} points of win rate (± ${(100 * w.se).toFixed(1)} s.e.)`);
+}
+
 if (process.argv.includes('--bots')) botMatch(arg('games', 300));
+const duelAt = process.argv.indexOf('--duel');
+if (duelAt >= 0) {
+  const [a, b] = (process.argv[duelAt + 1] ?? '').split(',') as [BotKind, BotKind];
+  if (!BOT_KINDS.includes(a) || !BOT_KINDS.includes(b) || a === b) {
+    console.error(
+      `--duel needs two different bots, e.g. --duel hard,medium (${BOT_KINDS.join(', ')})`,
+    );
+    process.exit(1);
+  }
+  duel(a, b, arg('deals', 50), arg('from', 0));
+  process.exit(0);
+}
 
 const games = arg('games', 1000);
 let failed = 0;
