@@ -44,6 +44,8 @@ export const roomConfigSchema = z.strictObject({
   }),
   pirateAbilities: z.boolean(),
   cannon: z.boolean(),
+  /** Bots taunt the table in chat. Not a game rule: the engine never sees it. */
+  botChatter: z.boolean().optional(),
   timeouts: z.strictObject({
     bidMs: z.number().int().min(1000).max(600_000),
     playMs: z.number().int().min(1000).max(600_000),

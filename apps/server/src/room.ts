@@ -1,5 +1,5 @@
 import { randomBytes, randomInt, randomUUID } from 'node:crypto';
-import { botFor, toAction, type Rng } from '@skull-king/bots';
+import { botFor, toAction, trashTalk, type Rng } from '@skull-king/bots';
 import {
   createGame,
   defaultHandSizes,
@@ -54,6 +54,8 @@ export interface RoomLimits {
   finishedMs: number;
   /** Average pause before a bot moves, so the table stays readable. */
   botMoveMs: number;
+  /** Least time between two bot taunts (the end of a game is always worth one). */
+  botChatGapMs: number;
 }
 
 export const DEFAULT_LIMITS: RoomLimits = {
@@ -63,6 +65,7 @@ export const DEFAULT_LIMITS: RoomLimits = {
   lobbyIdleMs: 30 * 60_000,
   finishedMs: 10 * 60_000,
   botMoveMs: 700,
+  botChatGapMs: 6000,
 };
 
 export interface RoomDeps {
@@ -118,6 +121,7 @@ export const defaultRoomConfig = (): RoomConfig => ({
   cards: { tigress: true, loot: true, kraken: true, whale: true },
   pirateAbilities: true,
   cannon: false,
+  botChatter: false,
   timeouts: { bidMs: 30_000, playMs: 20_000, abilityMs: 20_000 },
 });
 
@@ -156,6 +160,7 @@ export class Room {
   private timerKey = '';
   private botTimer: ReturnType<typeof setTimeout> | null = null;
   private botKey = '';
+  private lastTaunt = -Infinity;
   private abandonTimer: ReturnType<typeof setTimeout> | null = null;
   private closed = false;
   private deps: RoomDeps;
@@ -371,18 +376,9 @@ export class Room {
       case 'resync':
         this.resync(sessionId);
         break;
-      case 'chat': {
-        const ev: WireEvent = {
-          e: 'chat',
-          from: sessionId,
-          name: rec.name,
-          avatar: rec.avatar,
-          text: msg.payload.text,
-          at: this.deps.now(),
-        };
-        this.emit(ev, { render: (m) => (this.muted.get(m.id)?.has(sessionId) ? NOOP : ev) });
+      case 'chat':
+        this.say(rec, msg.payload.text);
         break;
-      }
       case 'mute': {
         const { playerId, muted } = msg.payload;
         if (playerId === sessionId || !this.has(playerId))
@@ -514,6 +510,7 @@ export class Room {
 
   private toGameConfig(c: RoomConfig, players: number): GameConfig {
     const { handSizes, ...rest } = c;
+    delete rest.botChatter; // chat only: not part of the game's rules
     return { ...rest, handSizes: handSizes ?? defaultHandSizes(players) };
   }
 
@@ -588,6 +585,7 @@ export class Room {
     if (this.gameId)
       await this.deps.persist?.action(this.gameId, this.actionSeq, action, action.now);
     for (const e of r.events) this.emit(...wire(e));
+    this.banter(r.events);
     if (this.gameId && r.state.phase.t === 'roundEnd') {
       await this.deps.persist?.snapshot(this.gameId, this.actionSeq, r.state);
     }
@@ -620,6 +618,43 @@ export class Room {
       );
       this.replayId = this.gameId;
       this.emit({ e: 'replayReady', id: this.gameId });
+    }
+  }
+
+  // ---- chat -------------------------------------------------------------------------------
+
+  /** Send a chat line from a member to everyone who has not muted them. */
+  private say(from: MemberRec, text: string): void {
+    const ev: WireEvent = {
+      e: 'chat',
+      from: from.id,
+      name: from.name,
+      avatar: from.avatar,
+      text,
+      at: this.deps.now(),
+    };
+    this.emit(ev, { render: (m) => (this.muted.get(m.id)?.has(from.id) ? NOOP : ev) });
+  }
+
+  /** If the host asked for it, let a bot comment on what just happened: one line at most. */
+  private banter(events: GameEvent[]): void {
+    const game = this.game;
+    if (!this.config.botChatter || !game) return;
+    // A kicked player's seat is played by a bot but keeps their name, so it stays quiet.
+    const speakers = this.members.flatMap((m) =>
+      m.bot && !m.kicked && m.seat !== null ? [m.seat] : [],
+    );
+    const names = game.seats.map((s) => s.name);
+    const now = this.deps.now();
+    // Later events are the bigger news (a round's score beats its last trick).
+    for (const e of [...events].reverse()) {
+      if (e.e !== 'gameOver' && now - this.lastTaunt < this.deps.limits.botChatGapMs) continue;
+      const taunt = trashTalk(e, speakers, names, this.rand);
+      const rec = taunt && this.seatRec(taunt.seat);
+      if (!taunt || !rec) continue;
+      this.lastTaunt = now;
+      this.say(rec, taunt.text);
+      return;
     }
   }
 

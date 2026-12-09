@@ -55,7 +55,7 @@ This is a from-scratch rebuild of the earlier [Angular/Node version](https://git
 | 🏴‍☠️ **Pirate abilities**  | Rosie, Bendt, Rascal, Juanita and Harry, each with a prompt, a deadline and a sensible default.      |
 | 🎯 **Two scoring modes** | Classic, and Rascal scoring with the Cannonball / Grapeshot choice.                                  |
 | 🔢 **Variable rounds**   | The six rulebook presets (Even Keeled, Whirlpool, Past Your Bedtime…) or the standard ten rounds.    |
-| 🤖 **Bots**              | Random and heuristic players. Add them in the lobby; a kicked player's seat is taken over by one.    |
+| 🤖 **Bots**              | Random and heuristic players, with optional trash talk. A bot also takes over a kicked seat.         |
 | 🔌 **Rock-solid tables** | Turn timers, auto-play, reconnects that keep your seat, host migration, pause when nobody is around. |
 | 🎞️ **Replays and stats** | Step through any finished game with every hand face up, and compare bids hit, tricks and bonuses.    |
 | ♿ **Easy to play**      | Fits a phone, plays from the keyboard, marks suits by shape as well as colour, sound with a mute.    |
