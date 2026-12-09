@@ -1,6 +1,40 @@
+import { HAND_SIZE_PRESETS, type HandSizePreset } from '@skull-king/engine';
 import type { RoomConfig } from '@skull-king/protocol';
 import { useStore } from '../state/store.ts';
 import { Chat } from './SidePanel.tsx';
+
+const PRESET_LABELS: Record<HandSizePreset, string> = {
+  evenKeeled: 'Even Keeled (2, 4, 6, 8, 10 twice)',
+  skipToTheBrawl: 'Skip to the Brawl (6–10)',
+  swiftNSaltySkirmish: 'Swift-n-Salty Skirmish (5 × 5)',
+  broadsideBarrage: 'Broadside Barrage (10 × 10)',
+  whirlpool: 'Whirlpool (9, 7, 5, 3, 1 twice)',
+  pastYourBedtime: 'Past Your Bedtime (1 card)',
+};
+
+function Toggle({
+  label,
+  checked,
+  disabled,
+  onChange,
+}: {
+  label: string;
+  checked: boolean;
+  disabled: boolean;
+  onChange: (v: boolean) => void;
+}) {
+  return (
+    <label className="toggle">
+      <input
+        type="checkbox"
+        checked={checked}
+        disabled={disabled}
+        onChange={(e) => onChange(e.target.checked)}
+      />{' '}
+      {label}
+    </label>
+  );
+}
 
 const secs = (ms: number) => `${ms / 1000}s`;
 
@@ -31,6 +65,15 @@ function Timeout({
       </select>
     </label>
   );
+}
+
+/** Which named hand-size preset the config uses ('standard' when none is set). */
+function presetOf(handSizes: number[] | undefined): HandSizePreset | 'standard' {
+  if (!handSizes) return 'standard';
+  const hit = (Object.keys(HAND_SIZE_PRESETS) as HandSizePreset[]).find(
+    (k) => JSON.stringify(HAND_SIZE_PRESETS[k]) === JSON.stringify(handSizes),
+  );
+  return hit ?? 'standard';
 }
 
 export function Lobby() {
@@ -113,10 +156,76 @@ export function Lobby() {
               disabled={!host}
               onChange={(playMs) => set({ timeouts: { ...t, playMs } })}
             />
-            <p className="muted">
-              Special cards (Tigress, Loot, Kraken, White Whale), pirate abilities and Rascal
-              scoring are coming in a later milestone.
-            </p>
+            <Timeout
+              label="Ability time"
+              value={t.abilityMs}
+              options={[10000, 20000, 30000, 60000]}
+              disabled={!host}
+              onChange={(abilityMs) => set({ timeouts: { ...t, abilityMs } })}
+            />
+            <label>
+              Rounds
+              <select
+                value={presetOf(view.config.handSizes)}
+                disabled={!host}
+                onChange={(e) => {
+                  const rest = { ...view.config };
+                  delete rest.handSizes;
+                  const k = e.target.value as HandSizePreset | 'standard';
+                  send('setConfig', {
+                    config:
+                      k === 'standard' ? rest : { ...rest, handSizes: [...HAND_SIZE_PRESETS[k]] },
+                  });
+                }}
+              >
+                <option value="standard">Standard (10 rounds)</option>
+                {(Object.keys(HAND_SIZE_PRESETS) as HandSizePreset[]).map((k) => (
+                  <option key={k} value={k}>
+                    {PRESET_LABELS[k]}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <fieldset>
+              <legend>Special cards</legend>
+              {(['tigress', 'loot', 'kraken', 'whale'] as const).map((card) => (
+                <Toggle
+                  key={card}
+                  label={card === 'whale' ? 'White Whale' : card[0]?.toUpperCase() + card.slice(1)}
+                  checked={view.config.cards[card]}
+                  disabled={!host}
+                  onChange={(v) => set({ cards: { ...view.config.cards, [card]: v } })}
+                />
+              ))}
+              <Toggle
+                label="Pirate abilities"
+                checked={view.config.pirateAbilities}
+                disabled={!host}
+                onChange={(pirateAbilities) => set({ pirateAbilities })}
+              />
+            </fieldset>
+            <fieldset>
+              <legend>Scoring</legend>
+              <label>
+                <select
+                  value={view.config.scoring}
+                  disabled={!host}
+                  onChange={(e) => {
+                    const scoring = e.target.value as RoomConfig['scoring'];
+                    set(scoring === 'rascal' ? { scoring } : { scoring, cannon: false });
+                  }}
+                >
+                  <option value="classic">Classic</option>
+                  <option value="rascal">Rascal</option>
+                </select>
+              </label>
+              <Toggle
+                label="Cannonball / Grapeshot (Rascal only)"
+                checked={view.config.cannon}
+                disabled={!host || view.config.scoring !== 'rascal'}
+                onChange={(cannon) => set({ cannon })}
+              />
+            </fieldset>
           </div>
           <button className="btn primary" disabled={!canStart} onClick={() => send('start', {})}>
             {host ? 'Start game' : 'Waiting for the host…'}

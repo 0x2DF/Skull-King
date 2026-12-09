@@ -16,6 +16,14 @@ export function describeEvent(view: RoomView, e: WireEvent): string | null {
       return e.winner === null ? 'Nobody won the trick' : `${name(e.winner)} won the trick`;
     case 'roundScored':
       return `Scores: ${e.result.seats.map((s, i) => `${name(i)} ${s.total >= 0 ? '+' : ''}${s.total}`).join(', ')}`;
+    case 'loadsRevealed':
+      return `Loads: ${e.loads.map((l, i) => `${name(i)} ${l}`).join(', ')}`;
+    case 'wagerPlaced':
+      return `${name(e.seat)} wagers ${e.amount} points`;
+    case 'bidAdjusted':
+      return `${name(e.seat)} changes their bid to ${e.bid}`;
+    case 'leaderChosen':
+      return `${name(e.by)} chooses ${name(e.leader)} to lead`;
     case 'gameOver':
       return 'The game is over';
     case 'memberJoined':

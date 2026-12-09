@@ -15,6 +15,7 @@ export function RoundSummary({ g }: { g: GameView }) {
               <th>Won</th>
               <th>Base</th>
               <th>Bonus</th>
+              <th>Wager</th>
               <th>Round</th>
               <th>Total</th>
             </tr>
@@ -27,6 +28,7 @@ export function RoundSummary({ g }: { g: GameView }) {
                 <td>{s.won}</td>
                 <td>{s.base}</td>
                 <td>{s.bonus}</td>
+                <td>{s.wager}</td>
                 <td>{s.total >= 0 ? `+${s.total}` : s.total}</td>
                 <td>
                   <strong>{g.scores[i]}</strong>

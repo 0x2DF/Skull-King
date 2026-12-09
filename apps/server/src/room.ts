@@ -667,6 +667,8 @@ export class Room {
         out = own
           ? { e: 'handDealt', seat: source.seat, count: source.cards.length, cards: source.cards }
           : { e: 'handDealt', seat: source.seat, count: source.cards.length };
+      } else if (source?.to !== undefined && m.seat !== source.to) {
+        out = NOOP; // private to one seat (Bendt's draw, Juanita's look)
       } else if (opts.render) out = opts.render(m);
       m.conn.send(eventMsg(seq, out));
     }

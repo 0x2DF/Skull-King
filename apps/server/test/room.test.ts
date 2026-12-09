@@ -1,5 +1,15 @@
 import { afterEach, describe, expect, it } from 'vitest';
+import {
+  createGame,
+  defaultConfig,
+  isError,
+  reduce,
+  CARDS,
+  type CardKind,
+} from '@skull-king/engine';
 import { Room } from '../src/room.ts';
+
+const find = (pred: (k: CardKind) => boolean) => [...CARDS].find(([, k]) => pred(k))![0];
 import {
   FakeConn,
   drive,
@@ -258,5 +268,59 @@ describe('lifecycle', () => {
     expect(h.room.humanCount).toBe(0);
     expect(h.room.gameIdValue).toBeNull();
     expect(h.room.isClosed).toBe(false);
+  });
+});
+
+describe('private events', () => {
+  it("Bendt's draw reaches only his owner", async () => {
+    const config = {
+      ...defaultConfig(3),
+      handSizes: [2],
+      pirateAbilities: true,
+      timeouts: { bidMs: 60_000, playMs: 60_000, abilityMs: 60_000 },
+    };
+    const seats = [0, 1, 2].map((i) => ({ id: `p${i}`, name: `P${i}` }));
+    const created = createGame(config, seats, 'x');
+    if (isError(created)) throw new Error(created.message);
+    const bendt = find((k) => k.kind === 'pirate' && k.name === 'bendt');
+    const low = (v: number) =>
+      find((k) => k.kind === 'number' && k.suit === 'parrot' && k.value === v);
+    const state = reduce(created, { t: 'start', now: 0 });
+    if ('error' in state) throw new Error(state.error.message);
+    let s = {
+      ...state.state,
+      dealer: 2,
+      hands: [
+        [bendt, low(1)],
+        [low(2), low(3)],
+        [low(4), low(5)],
+      ],
+      undealt: [low(9), low(10), low(11)],
+    };
+    for (let i = 0; i < 3; i++) {
+      const r = reduce(s, { t: 'bid', seat: i, n: 0, now: 0 });
+      if ('error' in r) throw new Error(r.error.message);
+      s = r.state;
+    }
+    const h = mk({ n: 3, config: fast() });
+    await h.room.restoreGame({ gameId: 'g', state: s, actionSeq: 0, members: seats, hostId: 'p0' });
+    for (const id of h.ids) {
+      const c = new FakeConn();
+      h.conns[id] = c;
+      await h.room.enqueue(() => h.room.attach(id, c));
+    }
+    await send(h, 'p0', msg('play', { card: bendt }));
+    await send(h, 'p1', msg('play', { card: low(2) }));
+    await send(h, 'p2', msg('play', { card: low(4) }));
+
+    const drawn = (id: string) => h.conns[id]!.events('cardsDrawn');
+    expect(drawn('p0')).toHaveLength(1);
+    expect(drawn('p1')).toHaveLength(0);
+    expect(drawn('p2')).toHaveLength(0);
+    // Everyone still sees the same number of events, so sequence numbers stay contiguous.
+    const seqs = (id: string) =>
+      h.conns[id]!.msgs.flatMap((m) => (m.type === 'event' ? [m.seq] : []));
+    expect(seqs('p1')).toEqual(seqs('p0').slice(-seqs('p1').length));
+    expect(h.conns.p1!.events('noop').length).toBeGreaterThan(0);
   });
 });
