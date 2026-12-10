@@ -16,7 +16,7 @@ interface Props {
 }
 
 export function CardView({ card, as, faceDown, dimmed, highlight, onClick, from, small }: Props) {
-  const src = artUrl(faceDown || card === undefined ? CARD_BACK : artId(card, as));
+  const src = artUrl(faceDown || card === undefined ? CARD_BACK : artId(card));
   const label = faceDown || card === undefined ? 'Face-down card' : cardLabel(card, as);
   const cls = ['card', small && 'small', dimmed && 'dimmed', highlight && 'highlight']
     .filter(Boolean)
@@ -26,6 +26,12 @@ export function CardView({ card, as, faceDown, dimmed, highlight, onClick, from,
     <>
       <img src={src} alt="" draggable={false} />
       {kind?.kind === 'number' && <SuitBadge suit={kind.suit} value={kind.value} />}
+      {/* The Tigress keeps its picture either way: the ribbon says what it was played as. */}
+      {kind?.kind === 'tigress' && as && (
+        <span className={`ribbon ${as}`} aria-hidden="true">
+          <span>{as}</span>
+        </span>
+      )}
     </>
   );
   const anim = from

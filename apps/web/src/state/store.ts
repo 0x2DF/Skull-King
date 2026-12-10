@@ -151,7 +151,8 @@ export const useStore = create<State>((set, get) => ({
       case 'error':
         set((s) => ({ toasts: [...s.toasts, { id: nextId++, text: msg.payload.message }] }));
         // A rejected move may leave an optimistic value on screen; the snapshot is the truth.
-        socket?.send('resync', {});
+        // Outside a room there is nothing to correct, and asking would only earn another error.
+        if (get().view) socket?.send('resync', {});
         return;
       case 'pong': {
         const t1 = Date.now();

@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { CARDS, cardKind } from '@skull-king/engine';
-import { artId, cardLabel, TIGRESS_ESCAPE_ART } from '../src/cards.ts';
+import { artId, cardLabel } from '../src/cards.ts';
 
 describe('card art mapping', () => {
   it('gives every card its own art file, which exists', () => {
@@ -29,8 +29,6 @@ describe('card art mapping', () => {
     expect(artId(find((k) => k.kind === 'number' && k.suit === 'map' && k.value === 14))).toBe(65);
     const tig = find((k) => k.kind === 'tigress');
     expect(artId(tig)).toBe(7);
-    expect(artId(tig, 'pirate')).toBe(7);
-    expect(artId(tig, 'escape')).toBe(TIGRESS_ESCAPE_ART);
   });
   it('has readable labels', () => {
     expect(cardLabel(1)).toBe('Parrot 1');

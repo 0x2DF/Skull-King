@@ -1,5 +1,5 @@
 import { AnimatePresence } from 'framer-motion';
-import { useCallback, useEffect, useRef, type CSSProperties } from 'react';
+import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
 import { resolveTrick, type GameView, type Trick } from '@skull-king/engine';
 import { flyFrom, seatPosition } from '../layout.ts';
 import { useGameKeys, useServerNow, useTrickDisplay } from '../hooks.ts';
@@ -7,10 +7,15 @@ import { useStore } from '../state/store.ts';
 import { CardView } from './CardView.tsx';
 import { AbilityPanel } from './Ability.tsx';
 import { Hand } from './Hand.tsx';
+import { Icon } from './Icon.tsx';
+import { Modal } from './Modal.tsx';
 import { Portrait } from './Portrait.tsx';
 import { RoundSummary } from './RoundSummary.tsx';
 import { SidePanel } from './SidePanel.tsx';
 import { SoundToggle } from './SoundToggle.tsx';
+
+/** The seat that leads the round's first trick: the one to the dealer's left. */
+const starterOf = (g: GameView) => (g.dealer + 1) % g.seats.length;
 
 const tricksWon = (g: GameView, seat: number) => {
   let n = 0;
@@ -18,7 +23,21 @@ const tricksWon = (g: GameView, seat: number) => {
   return n;
 };
 
-function SeatBadge({ g, seat, rel }: { g: GameView; seat: number; rel: number }) {
+/** The one seat ahead on points, or null while the top score is shared. */
+const scoreLeader = (g: GameView) => {
+  const top = Math.max(...g.scores);
+  return g.scores.indexOf(top) === g.scores.lastIndexOf(top) ? g.scores.indexOf(top) : null;
+};
+
+interface SeatProps {
+  g: GameView;
+  seat: number;
+  rel: number;
+  /** Whether this seat opens the trick on the table. */
+  leads: boolean;
+}
+
+function SeatBadge({ g, seat, rel, leads }: SeatProps) {
   const members = useStore((s) => s.view?.members);
   const now = useServerNow();
   const n = g.seats.length;
@@ -52,6 +71,16 @@ function SeatBadge({ g, seat, rel }: { g: GameView; seat: number; rel: number })
         {seat === g.dealer && (
           <span className="chip dealer" title="Dealer">
             D
+          </span>
+        )}
+        {leads && (
+          <span className="seat-flag lead" role="img" aria-label="Leads this trick">
+            lead
+          </span>
+        )}
+        {seat === scoreLeader(g) && (
+          <span className="seat-flag trophy" role="img" aria-label="Top score" title="Top score">
+            🏆
           </span>
         )}
         <span className={`coin ${(g.scores[seat] ?? 0) < 0 ? 'debt' : ''}`} title="Score">
@@ -105,6 +134,29 @@ function SeatBadge({ g, seat, rel }: { g: GameView; seat: number; rel: number })
   );
 }
 
+/** Who opens the round, shown until the first card is down. */
+function RoundStarter({ g }: { g: GameView }) {
+  const members = useStore((s) => s.view?.members);
+  const seat = starterOf(g);
+  const player = g.seats[seat];
+  return (
+    <div className="round-starter">
+      <Portrait avatar={members?.find((m) => m.id === player?.id)?.avatar} />
+      <span>
+        {seat === g.viewer ? (
+          <>
+            <strong>You</strong> start this round
+          </>
+        ) : (
+          <>
+            <strong>{player?.name}</strong> starts this round
+          </>
+        )}
+      </span>
+    </div>
+  );
+}
+
 function CenterTrick({ g, trick, held }: { g: GameView; trick: Trick | null; held: boolean }) {
   const n = g.seats.length;
   const me = g.viewer === 'spectator' ? 0 : g.viewer;
@@ -113,6 +165,7 @@ function CenterTrick({ g, trick, held }: { g: GameView; trick: Trick | null; hel
     <div className={`trick ${n >= 6 ? 'crowd' : ''}`} aria-live="polite">
       {!trick?.plays.length && (g.phase.t === 'bidding' || g.phase.t === 'playing') && (
         <div className="trick-empty">
+          {g.tricks.length <= 1 && <RoundStarter g={g} />}
           {g.phase.t === 'bidding' ? 'Name your bid' : `Trick ${g.tricks.length || 1}`}
         </div>
       )}
@@ -185,6 +238,42 @@ function BidPicker({ g }: { g: GameView }) {
   return <BidButtons max={g.handCounts[me] ?? 0} />;
 }
 
+/** Walk away mid-game. The server keeps the seat and plays it, so ask before leaving. */
+function AbandonShip({ code }: { code: string }) {
+  const leave = useStore((s) => s.leave);
+  const [asking, setAsking] = useState(false);
+  return (
+    <>
+      <button
+        className="btn small ghost abandon"
+        aria-label="Abandon ship"
+        title="Abandon ship"
+        onClick={() => setAsking(true)}
+      >
+        <Icon name="door" />
+        <span>Abandon ship</span>
+      </button>
+      {asking && (
+        <Modal label="Abandon ship?" onClose={() => setAsking(false)}>
+          <h3>Abandon ship?</h3>
+          <p className="muted">
+            Your turns will be played for you. While the game is running you can come back with room
+            code {code}.
+          </p>
+          <div className="row">
+            <button className="btn" onClick={leave}>
+              Leave the game
+            </button>
+            <button className="btn primary" onClick={() => setAsking(false)}>
+              Stay aboard
+            </button>
+          </div>
+        </Modal>
+      )}
+    </>
+  );
+}
+
 export function Table() {
   const view = useStore((s) => s.view);
   const g = view?.game;
@@ -193,6 +282,8 @@ export function Table() {
   const n = g.seats.length;
   const me = g.viewer === 'spectator' ? 0 : g.viewer;
   const myTurn = g.phase.t === 'playing' && g.phase.turn === g.viewer;
+  // Follows the trick being shown, so the flag moves on only when the cards are cleared.
+  const lead = (trick ?? g.tricks[g.tricks.length - 1])?.leader ?? starterOf(g);
   const status =
     g.phase.t === 'playing'
       ? myTurn
@@ -219,6 +310,7 @@ export function Table() {
         </div>
         <span className="row topbar-end">
           <span className="room-tag">Room {view.code}</span>
+          <AbandonShip code={view.code} />
           <SoundToggle />
         </span>
       </header>
@@ -231,7 +323,13 @@ export function Table() {
         <section className="felt" aria-label="Table">
           <div className="oval">
             {g.seats.map((_, seat) => (
-              <SeatBadge key={seat} g={g} seat={seat} rel={(seat - me + n) % n} />
+              <SeatBadge
+                key={seat}
+                g={g}
+                seat={seat}
+                rel={(seat - me + n) % n}
+                leads={seat === lead}
+              />
             ))}
             <CenterTrick g={g} trick={trick} held={held} />
           </div>

@@ -176,7 +176,7 @@ With a database the server stores every action, a snapshot per round, the result
 | `METRICS_TOKEN`    | Bearer token required for `/metrics`                | unset                    |
 | `LOG_LEVEL`        | `pino` log level                                    | `info`                   |
 
-`/healthz` and `/metrics` are there for monitoring. On `SIGTERM` the server stops accepting new rooms and exits once running games finish.
+`/healthz` and `/metrics` are there for monitoring. On `SIGTERM` the server stops accepting new rooms and exits once running games finish. `Ctrl+C` or closing the terminal stops it at once; without a database, games in progress are lost.
 
 <p align="right"><a href="#readme-top">back to top ↑</a></p>
 

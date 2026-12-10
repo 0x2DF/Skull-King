@@ -20,17 +20,31 @@ await server.init();
 await server.listen(port, process.env.HOST ?? '0.0.0.0');
 log.info({ port }, 'skull-king server listening');
 
-// SIGTERM: stop taking new rooms, let running games finish, then exit. A hard stop (SIGINT
-// twice, or a crash) is also safe: unfinished games are recovered from the action log.
-let stopping = false;
-const shutdown = async (signal: string) => {
-  if (stopping) process.exit(1);
-  stopping = true;
-  log.info({ signal }, 'shutting down');
-  await server.drain();
+// Two ways to stop. SIGTERM (deployments) drains: no new rooms, running games finish first.
+// Ctrl+C or a closed terminal means "now": the terminal returns whether or not we are done, so
+// waiting would leave an orphan holding the port. With a database, unfinished games are
+// recovered from the action log on the next start; without one they are lost.
+const CLOSE_LIMIT_MS = 5000;
+let draining = false;
+let closing = false;
+const stop = async () => {
+  if (closing) return;
+  closing = true;
+  // Never hang on a socket or a database that will not let go.
+  setTimeout(() => process.exit(1), CLOSE_LIMIT_MS).unref();
   await server.close();
   await conn?.close();
   process.exit(0);
 };
-process.on('SIGTERM', () => void shutdown('SIGTERM'));
-process.on('SIGINT', () => void shutdown('SIGINT'));
+process.on('SIGTERM', () => {
+  if (draining) return void stop(); // asked twice
+  draining = true;
+  log.info({ signal: 'SIGTERM' }, 'shutting down once running games finish');
+  void server.drain().then(stop);
+});
+for (const signal of ['SIGINT', 'SIGBREAK', 'SIGHUP'] as const) {
+  process.on(signal, () => {
+    log.info({ signal }, 'shutting down');
+    void stop();
+  });
+}

@@ -94,12 +94,21 @@ describe('Home', () => {
     render(<Home />);
     const create = screen.getByText('Create room') as HTMLButtonElement;
     expect(create.disabled).toBe(true);
-    fireEvent.change(screen.getByPlaceholderText('Captain…'), { target: { value: ' Ann ' } });
+    fireEvent.change(screen.getByLabelText('Your name'), { target: { value: ' Ann ' } });
     fireEvent.click(create);
     expect(sent).toEqual([['createRoom', { name: 'Ann' }]]);
     fireEvent.change(screen.getByLabelText('Room code'), { target: { value: 'abcde' } });
     fireEvent.click(screen.getByText('Join'));
     expect(sent[1]).toEqual(['joinRoom', { code: 'ABCDE', name: 'Ann' }]);
+  });
+  it('spells the room code into tiles, tidying what was pasted', () => {
+    const { container } = render(<Home />);
+    const input = screen.getByLabelText('Room code') as HTMLInputElement;
+    fireEvent.change(input, { target: { value: ' k7-qx y9 ' } });
+    expect(input.value).toBe('K7QXY');
+    expect([...container.querySelectorAll('.tiles span')].map((t) => t.textContent)).toEqual([
+      ...'K7QXY',
+    ]);
   });
   it('is disabled while disconnected', () => {
     useStore.setState({ status: 'closed' });
@@ -117,7 +126,7 @@ describe('Lobby', () => {
     expect(start.disabled).toBe(false);
     fireEvent.click(start);
     expect(sent[0]).toEqual(['start', {}]);
-    fireEvent.click(screen.getAllByText('Kick')[0] as HTMLElement);
+    fireEvent.click(screen.getByRole('button', { name: 'Kick Bob' }));
     expect(sent[1]).toEqual(['kick', { playerId: 'b' }]);
   });
   it('shows a guest the waiting state and read-only settings', () => {
@@ -125,7 +134,7 @@ describe('Lobby', () => {
     render(<Lobby />);
     expect((screen.getByText('Waiting for the host…') as HTMLButtonElement).disabled).toBe(true);
     expect((screen.getByLabelText('Bidding time') as HTMLSelectElement).disabled).toBe(true);
-    expect(screen.queryByText('Kick')).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Kick / })).toBeNull();
   });
   it('sends the whole config when the host changes a timeout', () => {
     useStore.setState({ view: room() });
@@ -291,6 +300,28 @@ describe('Lobby: special cards and rules', () => {
     fireEvent.click(ready);
     expect(sent).toEqual([['ready', { ready: true }]]);
   });
+  it('shows who is ready by the box, not by a word on screen', () => {
+    const members = room().members.map((m) => ({ ...m, ready: m.id === 'b' }));
+    useStore.setState({ view: room({ members }) });
+    const { container } = render(<Lobby />);
+    const rows = [...container.querySelectorAll('.members li')];
+    expect(rows.map((r) => r.classList.contains('is-ready'))).toEqual([false, true, false]);
+  });
+  it('mutes from the crew list and from a chat line', () => {
+    useStore.setState({
+      view: room(),
+      chat: [{ from: 'b', name: 'Bob', avatar: 'harry', text: 'ahoy', at: 0 }],
+    });
+    render(<Lobby />);
+    const buttons = screen.getAllByRole('button', { name: 'Mute Bob' });
+    expect(buttons).toHaveLength(2);
+    for (const button of buttons) fireEvent.click(button);
+    expect(sent).toEqual([
+      ['mute', { playerId: 'b', muted: true }],
+      ['mute', { playerId: 'b', muted: true }],
+    ]);
+    expect(screen.queryByRole('button', { name: 'Mute Ann' })).toBeNull();
+  });
   it('copies the invite link from beside the room code', () => {
     const writeText = vi.fn(() => Promise.resolve());
     vi.stubGlobal('navigator', { clipboard: { writeText } });
@@ -385,25 +416,25 @@ describe('Lobby: bots', () => {
         },
       ],
     });
-  it('lets the host add bots at the chosen level and remove them', () => {
+  it('lets the host add a bot of any level in one tap, and remove it', () => {
     useStore.setState({ view: withBot() });
     render(<Lobby />);
-    fireEvent.click(screen.getByText('Add bot'));
-    expect(sent[0]).toEqual(['addBot', { level: 'medium' }]);
-    fireEvent.change(screen.getByLabelText('Bot level'), { target: { value: 'easy' } });
-    fireEvent.click(screen.getByText('Add bot'));
-    expect(sent[1]).toEqual(['addBot', { level: 'easy' }]);
-    const levels = [...(screen.getByLabelText('Bot level') as HTMLSelectElement).options];
-    expect(levels.map((o) => o.textContent)).toEqual(['Easy', 'Medium', 'Hard']);
+    for (const level of ['Easy', 'Medium', 'Hard'])
+      fireEvent.click(screen.getByRole('button', { name: `Add ${level} bot` }));
+    expect(sent).toEqual([
+      ['addBot', { level: 'easy' }],
+      ['addBot', { level: 'medium' }],
+      ['addBot', { level: 'hard' }],
+    ]);
     expect(screen.getByText(/Salty Pete \(bot, Easy\)/)).toBeTruthy();
-    fireEvent.click(screen.getByText('Remove'));
-    expect(sent[2]).toEqual(['kick', { playerId: 'bot:easy:1' }]);
+    fireEvent.click(screen.getByRole('button', { name: 'Remove Salty Pete' }));
+    expect(sent[3]).toEqual(['kick', { playerId: 'bot:easy:1' }]);
   });
   it('does not offer bots to guests, and stops at 8 players', () => {
     useStore.setState({ view: withBot() });
     useStore.setState({ view: { ...withBot(), you: { id: 'b', seat: 1, muted: [] } } });
     render(<Lobby />);
-    expect(screen.queryByText('Add bot')).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Add .* bot$/ })).toBeNull();
     cleanup();
     const full = withBot();
     full.members = Array.from({ length: 8 }, (_, i) => ({ ...full.members[i % 4]!, id: `m${i}` }));
@@ -411,6 +442,10 @@ describe('Lobby: bots', () => {
     full.you = { id: 'm0', seat: 0, muted: [] };
     useStore.setState({ view: full });
     render(<Lobby />);
-    expect((screen.getByText('Add bot') as HTMLButtonElement).disabled).toBe(true);
+    expect(
+      screen
+        .getAllByRole('button', { name: /^Add .* bot$/ })
+        .every((b) => (b as HTMLButtonElement).disabled),
+    ).toBe(true);
   });
 });
