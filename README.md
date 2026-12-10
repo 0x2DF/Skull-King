@@ -237,6 +237,7 @@ flowchart LR
 | [`apps/web`](apps/web)                   | The React client; uses the engine's `legalPlays` to dim illegal cards.                                                  |
 | [`tools/sim`](tools/sim)                 | Plays thousands of bot games and fails on any broken invariant.                                                         |
 | [`tools/assets`](tools/assets)           | Turns the card scans into small WebP files.                                                                             |
+| [`Skull-King-apk`](Skull-King-apk)       | Planned Android app for joining offline LAN games hosted on a PC. A Gradle project, not a pnpm package. See `PLAN.md`.  |
 
 **Design choices worth knowing**
 
