@@ -4,3 +4,6 @@ coverage/
 .env
 *.log
 .DS_Store
+
+# Source scans and other large inputs, kept out of the repo
+docs/raw-assets/
