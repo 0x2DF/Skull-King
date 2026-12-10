@@ -47,7 +47,11 @@ export function RoundSummary({ g }: { g: GameView }) {
           </tbody>
         </table>
       </div>
-      <p className="muted">The next round starts shortly…</p>
+      <p className="muted">
+        {r.round + 1 < g.config.handSizes.length
+          ? 'The next round starts shortly…'
+          : 'That was the last round. Final scores are coming up…'}
+      </p>
     </Modal>
   );
 }

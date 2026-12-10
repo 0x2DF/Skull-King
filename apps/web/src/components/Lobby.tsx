@@ -8,6 +8,8 @@ import {
   type RoomConfig,
 } from '@skull-king/protocol';
 import { artUrl } from '../cards.ts';
+import { Icon } from './Icon.tsx';
+import { MuteButton } from './Mute.tsx';
 import { useStore } from '../state/store.ts';
 import { Portrait } from './Portrait.tsx';
 import { Chat } from './SidePanel.tsx';
@@ -260,20 +262,6 @@ function RoomCode({ code }: { code: string }) {
   );
 }
 
-const ICONS = {
-  copy: 'M8 2h11a2 2 0 012 2v12h-2V4H8zM5 6h9a2 2 0 012 2v12a2 2 0 01-2 2H5a2 2 0 01-2-2V8a2 2 0 012-2zm0 2v12h9V8z',
-  check: 'M9.5 17.6L3.7 11.8l2.5-2.5 3.3 3.3 8.3-8.3 2.5 2.5z',
-  door: 'M4 3h11v6h-2V5H8l3 2v10h2v-2h2v4h-4v3l-7-3zm13 5l5 4-5 4v-3h-6v-2h6z',
-};
-
-function Icon({ name }: { name: keyof typeof ICONS }) {
-  return (
-    <svg viewBox="0 0 24 24" aria-hidden="true">
-      <path d={ICONS[name]} fill="currentColor" />
-    </svg>
-  );
-}
-
 const secs = (ms: number) => `${ms / 1000}s`;
 
 function Timeout({
@@ -332,7 +320,6 @@ export function Lobby() {
   const view = useStore((s) => s.view);
   const send = useStore((s) => s.send);
   const leave = useStore((s) => s.leave);
-  const [botLevel, setBotLevel] = useState<BotLevel>('medium');
   const [picking, setPicking] = useState(false);
   if (!view) return null;
   const host = view.hostId === view.you.id;
@@ -347,14 +334,49 @@ export function Lobby() {
     <main className="lobby">
       <div className="row between">
         <RoomCode code={view.code} />
-        <SoundToggle />
+        <span className="row">
+          <button
+            className="btn leave-btn"
+            aria-label="Leave"
+            title="Leave the room"
+            onClick={leave}
+          >
+            <Icon name="door" />
+          </button>
+          <SoundToggle />
+        </span>
       </div>
       <div className="lobby-grid">
         <section className="crew">
-          <h3>Crew ({view.members.length}/8)</h3>
+          <div className="crew-head">
+            <h3>Crew ({view.members.length}/8)</h3>
+            {host && (
+              <div className="add-bot" role="group" aria-label="Add a bot">
+                <Icon name="addPlayer" />
+                {BOT_LEVELS.map((level) => (
+                  <button
+                    key={level}
+                    type="button"
+                    className={level}
+                    aria-label={`Add ${BOT_LABELS[level]} bot`}
+                    title={`Add ${BOT_LABELS[level]} bot`}
+                    disabled={view.members.length >= 8}
+                    onClick={() => send('addBot', { level })}
+                  >
+                    {BOT_LABELS[level]}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
           <ul className="members">
             {view.members.map((m) => (
-              <li key={m.id} className={m.connected ? '' : 'offline'}>
+              <li
+                key={m.id}
+                className={[!m.connected && 'offline', m.ready && 'is-ready']
+                  .filter(Boolean)
+                  .join(' ')}
+              >
                 <span className="face">
                   {m.id === view.hostId && (
                     <span className="crown" role="img" aria-label="Host" title="Host">
@@ -383,13 +405,29 @@ export function Lobby() {
                   {!m.connected && ' — disconnected'}
                 </span>
                 <span className="row">
-                  {m.ready && <span className="ready">ready</span>}
+                  {m.ready && <span className="visually-hidden">ready</span>}
+                  {m.id === view.you.id ? (
+                    <button
+                      className="btn ready-btn"
+                      aria-label="Toggle ready"
+                      aria-pressed={ready}
+                      title={ready ? 'Ready. Click to stand down' : 'Click when you are ready'}
+                      onClick={() => send('ready', { ready: !ready })}
+                    >
+                      <Icon name="check" />
+                    </button>
+                  ) : (
+                    <MuteButton playerId={m.id} name={m.name} />
+                  )}
                   {host && m.id !== view.you.id && (
                     <button
-                      className="btn small ghost"
+                      type="button"
+                      className="mini-btn kick-btn"
+                      aria-label={`${m.bot ? 'Remove' : 'Kick'} ${m.name}`}
+                      title={`${m.bot ? 'Remove' : 'Kick'} ${m.name}`}
                       onClick={() => send('kick', { playerId: m.id })}
                     >
-                      {m.bot ? 'Remove' : 'Kick'}
+                      <Icon name="cross" />
                     </button>
                   )}
                 </span>
@@ -405,49 +443,20 @@ export function Lobby() {
               </li>
             ))}
           </ul>
-          {host && (
-            <div className="row add-bot">
-              <label>
-                Bot level
-                <select value={botLevel} onChange={(e) => setBotLevel(e.target.value as BotLevel)}>
-                  {BOT_LEVELS.map((level) => (
-                    <option key={level} value={level}>
-                      {BOT_LABELS[level]}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <button
-                className="btn"
-                disabled={view.members.length >= 8}
-                onClick={() => send('addBot', { level: botLevel })}
-              >
-                Add bot
-              </button>
-            </div>
-          )}
-          <div className="row">
-            <button
-              className="btn ready-btn"
-              aria-label="Toggle ready"
-              aria-pressed={ready}
-              title={ready ? 'Ready. Click to stand down' : 'Click when you are ready'}
-              onClick={() => send('ready', { ready: !ready })}
-            >
-              <Icon name="check" />
-            </button>
-            <button
-              className="btn leave-btn"
-              aria-label="Leave"
-              title="Leave the room"
-              onClick={leave}
-            >
-              <Icon name="door" />
-            </button>
-          </div>
+          <Chat />
         </section>
         <section>
           {!host && <p className="muted">Only the host can change the settings.</p>}
+          <button
+            className="btn primary start-btn"
+            disabled={!canStart}
+            onClick={() => send('start', {})}
+          >
+            {host ? 'Start game' : 'Waiting for the host…'}
+          </button>
+          {host && view.members.length < 3 && (
+            <p className="muted">At least 3 players are needed.</p>
+          )}
           <div className="settings">
             <Group title="Settings" note={`${secs(t.bidMs)} bid, ${secs(t.playMs)} turn`}>
               <Timeout
@@ -538,15 +547,8 @@ export function Lobby() {
               />
             </Group>
           </div>
-          <button className="btn primary" disabled={!canStart} onClick={() => send('start', {})}>
-            {host ? 'Start game' : 'Waiting for the host…'}
-          </button>
-          {host && view.members.length < 3 && (
-            <p className="muted">At least 3 players are needed.</p>
-          )}
         </section>
       </div>
-      <Chat />
     </main>
   );
 }

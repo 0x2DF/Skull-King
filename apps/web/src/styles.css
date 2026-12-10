@@ -211,11 +211,58 @@ a.btn {
 .home h1 {
   text-align: center;
 }
-.code {
-  width: 7em;
-  text-transform: uppercase;
-  letter-spacing: 0.2em;
+.home .btn {
+  width: 100%;
+  min-height: 46px;
+}
+.name-field {
+  width: 100%;
+  min-width: 0;
+  min-height: 48px;
   text-align: center;
+  font: 700 1.15rem var(--display);
+  border: 2px solid var(--gold);
+}
+.join {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+.join p {
+  margin: 0;
+  text-align: center;
+}
+.code-field {
+  position: relative;
+  /* Room for the tiles' raised edge. */
+  padding-bottom: 4px;
+}
+.code-field .tiles {
+  gap: 8px;
+}
+.code-field .tiles span {
+  flex: 1;
+  width: auto;
+  min-width: 0;
+  height: 52px;
+}
+.code-field .tiles span.empty {
+  background: #160c27;
+  border: 1px dashed #8a5a2c;
+  box-shadow: none;
+}
+.code-field:focus-within .tiles span.next {
+  outline: 2px solid var(--gold-hi);
+  outline-offset: 2px;
+}
+.code-field input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  opacity: 0;
+  cursor: text;
+  /* 16px or more stops phones zooming in on focus. */
+  font-size: 1rem;
 }
 .lobby {
   max-width: 980px;
@@ -290,9 +337,40 @@ a.btn {
 .members li.offline {
   opacity: 0.6;
 }
-.ready {
-  color: var(--good);
-  font-size: 0.85rem;
+.members li.is-ready {
+  border-color: var(--good);
+  background: linear-gradient(rgba(63, 174, 104, 0.28), rgba(63, 174, 104, 0.16)), var(--panel);
+  box-shadow: 0 0 0 1px var(--good);
+}
+.mini-btn {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  background: none;
+  border: 1px solid transparent;
+  border-radius: 50%;
+  color: var(--muted);
+}
+button.mini-btn {
+  cursor: pointer;
+}
+button.mini-btn:hover {
+  border-color: var(--line);
+  color: var(--text);
+}
+button.kick-btn:hover {
+  border-color: var(--bad);
+  color: var(--bad);
+}
+.mini-btn svg {
+  width: 18px;
+  height: 18px;
+}
+.mute-btn[aria-label^='Unmute'] {
+  color: var(--bad);
 }
 .settings {
   display: grid;
@@ -313,8 +391,56 @@ input[type='range'] {
 .crew .members {
   margin-bottom: 0;
 }
+.crew-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
 .add-bot {
-  align-items: flex-end;
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px;
+  background: #160c27;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+}
+.add-bot svg {
+  width: 16px;
+  height: 16px;
+  margin: 0 2px 0 5px;
+  color: var(--muted);
+}
+.add-bot button {
+  --level: var(--gold);
+  padding: 5px 9px;
+  font:
+    600 0.8rem/1.4 system-ui,
+    sans-serif;
+  color: var(--level);
+  background: color-mix(in srgb, var(--level) 14%, transparent);
+  border: 1px solid color-mix(in srgb, var(--level) 45%, transparent);
+  border-radius: 999px;
+  cursor: pointer;
+}
+.add-bot button.easy {
+  --level: var(--good);
+}
+.add-bot button.hard {
+  --level: var(--bad);
+}
+.add-bot button:hover:not(:disabled) {
+  color: #1a0f2b;
+  background: var(--level);
+}
+.add-bot button:active:not(:disabled) {
+  translate: 0 1px;
+}
+.add-bot button:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
 }
 .ready-btn,
 .leave-btn,
@@ -331,6 +457,20 @@ input[type='range'] {
 .icon-btn svg {
   width: 24px;
   height: 24px;
+}
+.leave-btn {
+  width: 40px;
+}
+.members .ready-btn {
+  width: 44px;
+  height: 32px;
+}
+.lobby .chat {
+  grid-template-rows: minmax(0, 1fr) auto;
+  height: 260px;
+  background: #160c27;
+  border: 1px solid var(--line);
+  border-radius: 10px;
 }
 .ready-btn {
   color: var(--good);
@@ -750,6 +890,21 @@ input[type='range'] {
 .topbar-end {
   justify-content: flex-end;
 }
+.abandon {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+  color: var(--bad);
+}
+.abandon svg {
+  width: 16px;
+  height: 16px;
+}
+.start-btn {
+  width: 100%;
+  margin-bottom: 10px;
+}
 .room-tag {
   font-size: 0.85rem;
   color: var(--muted);
@@ -898,6 +1053,26 @@ input[type='range'] {
   background: var(--parchment);
   border: 1px solid #8a5a2c;
 }
+.seat-flag {
+  position: absolute;
+  top: -2px;
+  padding: 1px 5px;
+  font: 700 0.72rem var(--display);
+  color: #fff;
+  background: linear-gradient(#e86a55, #9c2a1e);
+  border: 1px solid var(--gold-hi);
+  border-radius: 4px;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.6);
+}
+.seat-flag.lead {
+  right: calc(100% - 8px);
+}
+.seat-flag.trophy {
+  left: calc(100% - 8px);
+  background: var(--parchment);
+  font-size: 0.95rem;
+  line-height: 1.25;
+}
 .seat-name .chip.bot {
   border-radius: 6px;
   width: auto;
@@ -964,6 +1139,19 @@ input[type='range'] {
   font: italic 1.5rem var(--display);
   color: rgba(251, 240, 212, 0.6);
   text-shadow: 0 2px 6px #000;
+}
+.round-starter {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  margin-bottom: 8px;
+  text-align: center;
+  font: 600 1rem var(--display);
+  color: #fbf0d4;
+}
+.round-starter strong {
+  color: var(--gold-hi);
 }
 .trick-winner {
   position: absolute;
@@ -1048,6 +1236,31 @@ input[type='range'] {
 }
 button.card:hover:not(.dimmed) {
   translate: 0 -8px;
+}
+/* What a played Tigress counts as. Its text scales with the card. */
+.ribbon {
+  position: absolute;
+  left: -3px;
+  right: -3px;
+  bottom: 14%;
+  container-type: inline-size;
+  border-block: 1px solid var(--gold-hi);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.6);
+  text-align: center;
+  text-transform: uppercase;
+  text-shadow: none;
+}
+.ribbon > span {
+  display: block;
+  font: 700 19cqw / 1.5 var(--display);
+}
+.ribbon.pirate {
+  background: #9c2a1e;
+  color: #fff;
+}
+.ribbon.escape {
+  background: #fbf0d4;
+  color: #2a1405;
 }
 .card.dimmed img {
   filter: grayscale(0.7) brightness(0.55);
@@ -1272,7 +1485,7 @@ button.card.dimmed {
 }
 .chat {
   display: grid;
-  grid-template-rows: auto 1fr auto;
+  grid-template-rows: minmax(0, 1fr) auto;
   grid-template-columns: minmax(0, 1fr);
   min-height: 120px;
 }
@@ -1294,9 +1507,33 @@ button.card.dimmed {
   gap: 6px;
   margin: 6px 0;
 }
-.chat .lines p > span:last-child {
+.chat .said {
   min-width: 0;
+  padding-top: 4px;
   overflow-wrap: anywhere;
+}
+.chat .who {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 5px;
+  padding: 0;
+  background: none;
+  border: none;
+  border-radius: 6px;
+  color: inherit;
+  font: inherit;
+}
+.chat button.who {
+  cursor: pointer;
+}
+.chat button.who:hover strong {
+  text-decoration: underline;
+}
+.chat .who svg {
+  width: 14px;
+  height: 14px;
+  color: var(--bad);
 }
 .chat .portrait {
   width: 28px;
@@ -1309,15 +1546,50 @@ button.card.dimmed {
 .lobby .chat .mine {
   color: var(--gold);
 }
-.rules h4 {
+.rules h4,
+.rules summary {
   color: #8f3d06;
 }
-.mutes {
-  padding: 4px 8px;
-  font-size: 0.8rem;
+.rules summary {
+  cursor: pointer;
+  padding: 6px 0;
+  border-top: 1px dashed #a5804a;
+  font: 700 0.95rem var(--display);
 }
-.mutes button {
-  margin: 2px 4px 2px 0;
+.rules dl {
+  margin: 0 0 8px;
+}
+.rules dl > div {
+  display: grid;
+  grid-template-columns: 56px minmax(0, 1fr);
+  gap: 8px;
+  align-items: center;
+  margin-top: 8px;
+}
+.rules dt {
+  display: flex;
+  justify-content: center;
+}
+.rules dt img {
+  width: 36px;
+  border-radius: 4px;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.45);
+}
+/* Several cards for one entry fan over each other inside the same column. */
+.rules dt img + img {
+  margin-left: -31px;
+  translate: 5px 0;
+}
+.rules dd {
+  margin: 0;
+}
+.rules .off {
+  opacity: 0.6;
+}
+.off-tag {
+  font:
+    italic 400 0.75rem system-ui,
+    sans-serif;
 }
 
 /* ---------- Dialogs and results ---------- */
@@ -1594,6 +1866,22 @@ table.scores tr.miss td:nth-child(7) {
   .trick-empty {
     font-size: 1rem;
     text-align: center;
+  }
+  .round-starter {
+    gap: 2px;
+    margin-bottom: 2px;
+    font-size: 0.75rem;
+  }
+  .round-starter .portrait {
+    width: 28px;
+    height: 28px;
+  }
+  .abandon span {
+    display: none;
+  }
+  .seat-flag {
+    padding: 0 3px;
+    font-size: 0.6rem;
   }
   .trick-winner {
     top: -18px;

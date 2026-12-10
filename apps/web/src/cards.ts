@@ -9,10 +9,8 @@ const MERMAID_ART = { alyra: 8, sirena: 9 } as const;
 const SUIT_ART_BASE = { parrot: 24, chest: 38, map: 52, roger: 10 } as const;
 
 export const CARD_BACK = 0;
-/** The Node project's escape art, shown for a Tigress played as an escape. */
-export const TIGRESS_ESCAPE_ART = 66;
 
-export function artId(card: CardId, as?: 'pirate' | 'escape'): number {
+export function artId(card: CardId): number {
   const k = cardKind(card);
   switch (k.kind) {
     case 'number':
@@ -22,7 +20,7 @@ export function artId(card: CardId, as?: 'pirate' | 'escape'): number {
     case 'pirate':
       return PIRATE_ART[k.name];
     case 'tigress':
-      return as === 'escape' ? TIGRESS_ESCAPE_ART : 7;
+      return 7;
     case 'skullKing':
       return 1;
     case 'mermaid':
