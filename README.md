@@ -155,6 +155,28 @@ Open <http://localhost:5173>, pick a name, **Create room**, and use **Add bot** 
 
 > On Windows PowerShell set the variable first: `$env:INSECURE_COOKIES = '1'`.
 
+### Play offline on your LAN
+
+One PC hosts; everyone else on the same Wi-Fi plays from a phone or laptop browser. No internet needed.
+
+```sh
+pnpm lan
+```
+
+This builds the web app, then starts one server on port 3000 that serves the game over plain http and announces itself on the network (mDNS, `_skullking._tcp`) for the Android app. It opens a **join page** in your browser (<http://localhost:3000/lan>) with a QR code of the address players open and the steps to join; put it on a screen everyone can see. Set `OPEN=0` to skip opening it. In the lobby, the **QR** button next to the room code shows a code for the room's invite link.
+
+- **Windows Firewall** must let Node accept connections on the network you're on. If phones can't connect, allow it on **Private** networks from an admin PowerShell, and make sure the Wi-Fi is set to Private:
+
+  ```powershell
+  New-NetFirewallRule -DisplayName "Node.js (Private)" -Direction Inbound -Program "C:\Program Files\nodejs\node.exe" -Action Allow -Profile Private
+  ```
+
+- **No router?** Turn on a phone's hotspot (mobile data can stay off) and connect the PC and every player to it.
+- **Some networks block devices from reaching each other** (hotels, offices, guest Wi-Fi). Use a hotspot there too.
+- Games live in memory, so stopping the server ends them. Set `DATABASE_URL` as below to keep them.
+
+The dev setup works over the LAN too: players open `http://<pc-ip>:5173`. Set `ADVERTISE=1 ADVERTISE_PORT=5173` on the server to announce it.
+
 ### Keep your games across restarts
 
 ```sh
@@ -167,14 +189,18 @@ With a database the server stores every action, a snapshot per round, the result
 
 ### Server settings
 
-| Variable           | Purpose                                             | Default                  |
-| ------------------ | --------------------------------------------------- | ------------------------ |
-| `PORT`, `HOST`     | Where the server listens                            | `3000`, `0.0.0.0`        |
-| `DATABASE_URL`     | Postgres connection string; enables persistence     | unset (in-memory)        |
-| `INSECURE_COOKIES` | `1` for plain-http local development                | unset (`Secure` cookies) |
-| `ALLOWED_ORIGINS`  | Comma-separated origins allowed to open a WebSocket | same origin              |
-| `METRICS_TOKEN`    | Bearer token required for `/metrics`                | unset                    |
-| `LOG_LEVEL`        | `pino` log level                                    | `info`                   |
+| Variable           | Purpose                                              | Default                             |
+| ------------------ | ---------------------------------------------------- | ----------------------------------- |
+| `PORT`, `HOST`     | Where the server listens                             | `3000`, `0.0.0.0`                   |
+| `DATABASE_URL`     | Postgres connection string; enables persistence      | unset (in-memory)                   |
+| `INSECURE_COOKIES` | `1` for plain-http local development                 | unset (`Secure` cookies)            |
+| `ALLOWED_ORIGINS`  | Comma-separated origins allowed to open a WebSocket  | same origin                         |
+| `METRICS_TOKEN`    | Bearer token required for `/metrics`                 | unset                               |
+| `WEB_ROOT`         | Serve the built web app from this directory          | unset (`pnpm lan`: `apps/web/dist`) |
+| `ADVERTISE`        | `1` to announce the server on the LAN over mDNS      | unset (`pnpm lan`: `1`)             |
+| `ADVERTISE_PORT`   | Port to announce, if players load the page elsewhere | the server's port                   |
+| `OPEN`             | `0` stops `pnpm lan` opening the join page           | opens it                            |
+| `LOG_LEVEL`        | `pino` log level                                     | `info`                              |
 
 `/healthz` and `/metrics` are there for monitoring. On `SIGTERM` the server stops accepting new rooms and exits once running games finish. `Ctrl+C` or closing the terminal stops it at once; without a database, games in progress are lost.
 

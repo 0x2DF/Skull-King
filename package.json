@@ -13,7 +13,8 @@
     "format:check": "prettier --check .",
     "test": "vitest run",
     "test:coverage": "vitest run --coverage",
-    "sim": "pnpm --filter @skull-king/sim start"
+    "sim": "pnpm --filter @skull-king/sim start",
+    "lan": "pnpm --filter @skull-king/web build && pnpm --filter @skull-king/server lan"
   },
   "devDependencies": {
     "@types/node": "^26.6.11",
