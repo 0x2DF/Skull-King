@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- From the web app's "storm and treasure" palette. -->
+    <color name="bg">#120A22</color>
+    <color name="panel">#241537</color>
+    <color name="line">#4D3569</color>
+    <color name="gold">#FFC531</color>
+    <color name="text">#FBF0D4</color>
+    <color name="muted">#BCAACB</color>
+    <color name="ink">#2A1606</color>
+</resources>

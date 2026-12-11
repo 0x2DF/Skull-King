@@ -175,6 +175,15 @@ This builds the web app, then starts one server on port 3000 that serves the gam
 - **Some networks block devices from reaching each other** (hotels, offices, guest Wi-Fi). Use a hotspot there too.
 - Games live in memory, so stopping the server ends them. Set `DATABASE_URL` as below to keep them.
 
+**Android app (optional).** Players can also join from the app in [`Skull-King-apk`](Skull-King-apk): it lists PCs running `pnpm lan` on the network, or scans the join QR code, then plays full screen. Build it with the Android SDK (point `sdk.dir` in `Skull-King-apk/local.properties` or `ANDROID_HOME` at it) and JDK 17+:
+
+```sh
+cd Skull-King-apk
+./gradlew assembleDebug   # app/build/outputs/apk/debug/app-debug.apk
+```
+
+Install the APK with `adb install`, or copy it to the phone and open it (allow installs from that source). It's for private sideloading only.
+
 The dev setup works over the LAN too: players open `http://<pc-ip>:5173`. Set `ADVERTISE=1 ADVERTISE_PORT=5173` on the server to announce it.
 
 ### Keep your games across restarts
@@ -228,16 +237,16 @@ flowchart LR
     Engine -. same code .-> Store
 ```
 
-| Path                                     | What lives there                                                                                                        |
-| ---------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
-| [`packages/engine`](packages/engine)     | The rules: a pure, deterministic reducer with a seeded RNG, scoring, `legalPlays`, redacted `viewFor`. No dependencies. |
-| [`packages/protocol`](packages/protocol) | zod schemas for every client ⇄ server message.                                                                          |
-| [`packages/bots`](packages/bots)         | Easy, Medium, Hard and random players that only ever see their own view.                                                |
-| [`apps/server`](apps/server)             | Fastify + `ws`. One serialized actor per room, timers, sessions, Postgres, recovery.                                    |
-| [`apps/web`](apps/web)                   | The React client; uses the engine's `legalPlays` to dim illegal cards.                                                  |
-| [`tools/sim`](tools/sim)                 | Plays thousands of bot games and fails on any broken invariant.                                                         |
-| [`tools/assets`](tools/assets)           | Turns the card scans into small WebP files.                                                                             |
-| [`Skull-King-apk`](Skull-King-apk)       | Planned Android app for joining offline LAN games hosted on a PC. A Gradle project, not a pnpm package. See `PLAN.md`.  |
+| Path                                     | What lives there                                                                                                         |
+| ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| [`packages/engine`](packages/engine)     | The rules: a pure, deterministic reducer with a seeded RNG, scoring, `legalPlays`, redacted `viewFor`. No dependencies.  |
+| [`packages/protocol`](packages/protocol) | zod schemas for every client ⇄ server message.                                                                           |
+| [`packages/bots`](packages/bots)         | Easy, Medium, Hard and random players that only ever see their own view.                                                 |
+| [`apps/server`](apps/server)             | Fastify + `ws`. One serialized actor per room, timers, sessions, Postgres, recovery.                                     |
+| [`apps/web`](apps/web)                   | The React client; uses the engine's `legalPlays` to dim illegal cards.                                                   |
+| [`tools/sim`](tools/sim)                 | Plays thousands of bot games and fails on any broken invariant.                                                          |
+| [`tools/assets`](tools/assets)           | Turns the card scans into small WebP files.                                                                              |
+| [`Skull-King-apk`](Skull-King-apk)       | Android app that finds a PC running `pnpm lan` and plays in a full-screen WebView. A Gradle project, not a pnpm package. |
 
 **Design choices worth knowing**
 

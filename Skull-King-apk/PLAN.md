@@ -27,7 +27,7 @@ the app's list. Its players join by QR code or address instead.
 
 ## Phases
 
-### Phase 1: Join app (`Skull-King-apk/app/`)
+### Phase 1: Join app (`Skull-King-apk/app/`) — built, not yet run on a phone
 
 The game UI is always loaded **from the PC**, never bundled, so the app and the server can't
 drift out of sync and the app doesn't change when the game does.
@@ -50,11 +50,18 @@ drift out of sync and the app doesn't change when the game does.
     (QR).
   - The network-security config must allow cleartext HTTP in `base-config`, because it can't
     whitelist arbitrary LAN IP addresses.
-- **Stack:** Kotlin, minSdk 26, a QR scanner that works offline (e.g. ML Kit's bundled barcode
-  model or ZXing). No Google Play services needed at runtime.
+- **Stack:** Kotlin, minSdk 26, ZXing for offline QR scanning. No Google Play services needed
+  at runtime.
 - **Size:** a few MB. No Node and no game assets are in the APK.
 
-**Exit criteria:** with a PC running `pnpm lan` on a phone hotspot, the app lists the host, joins
+**Implemented 2026-12-10:** `MainActivity` (network list, QR scan, typed address, recent hosts),
+`HostDiscovery` (NsdManager + multicast lock), `GameActivity` (immersive WebView, keep-awake,
+back-to-leave, Reconnect), `HostAddress` and `RecentHosts` (pure, unit-tested). Toolchain matches
+Whetstone: AGP 9.4.1 (built-in Kotlin), Gradle 9.8.2, compileSdk/targetSdk 37, minSdk 26. Debug
+APK is about 3 MB. ZXing (`zxing-android-embedded`) does the QR scanning. The TXT `v` mismatch
+shows as "different version" in the list, which covers the Phase 2 check.
+
+**Exit criteria (still to run on a phone):** with a PC running `pnpm lan` on a phone hotspot, the app lists the host, joins
 a room from the list and from a room QR code, survives screen-off and reconnects after Wi-Fi
 drops.
 
@@ -62,7 +69,6 @@ drops.
 
 - Signed release APK for sideloading; never published to the Play Store (the game's name and
   art belong to their owners).
-- Compare the TXT `v` with the app's expected protocol version and warn on a mismatch.
 
 ---
 
