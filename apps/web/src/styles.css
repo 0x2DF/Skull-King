@@ -1808,7 +1808,10 @@ table.scores tr.miss td:nth-child(7) {
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: minmax(0, 1fr) auto;
   }
+  /* Only the tab strip takes room under the table. Opened, the panel slides up over the
+     table to half the screen instead of squeezing it. */
   .side {
+    position: relative;
     border-left: none;
     border-top: 2px solid #8a5a2c;
   }
@@ -1821,8 +1824,15 @@ table.scores tr.miss td:nth-child(7) {
   }
   .side.open .side-body {
     display: grid;
-    flex: none;
-    height: 180px;
+    position: absolute;
+    z-index: 25; /* over the table, under toasts and dialogs */
+    left: 0;
+    right: 0;
+    bottom: 100%;
+    /* Half the screen in all, counting the 36px tab strip below it. */
+    height: calc(50dvh - 36px);
+    border-top: 2px solid #8a5a2c;
+    box-shadow: 0 -10px 24px rgba(0, 0, 0, 0.45);
   }
 }
 
