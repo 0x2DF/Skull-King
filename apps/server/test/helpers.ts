@@ -94,8 +94,14 @@ export async function joinAll(h: Harness): Promise<void> {
   }
 }
 
+export async function readyAll(h: Harness): Promise<void> {
+  for (const id of h.ids)
+    await h.room.enqueue(() => h.room.handle(id, msg('ready', { ready: true })));
+}
+
 export async function startGame(h: Harness): Promise<void> {
   await joinAll(h);
+  await readyAll(h);
   await h.room.enqueue(() => h.room.handle('p0', msg('start')));
 }
 

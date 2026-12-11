@@ -385,7 +385,8 @@ export function Lobby() {
   const t = view.config.timeouts;
   const ready = view.members.find((m) => m.id === view.you.id)?.ready ?? false;
   const rounds = presetOf(view.config.handSizes);
-  const canStart = host && view.members.length >= 3;
+  const waitingOn = view.members.filter((m) => m.id !== view.you.id && !m.ready);
+  const canStart = host && view.members.length >= 3 && waitingOn.length === 0;
 
   return (
     <main className="lobby">
@@ -513,6 +514,11 @@ export function Lobby() {
           </button>
           {host && view.members.length < 3 && (
             <p className="muted">At least 3 players are needed.</p>
+          )}
+          {host && view.members.length >= 3 && waitingOn.length > 0 && (
+            <p className="muted">
+              Waiting for {waitingOn.map((m) => m.name).join(', ')} to be ready.
+            </p>
           )}
           <div className="settings">
             <Group title="Settings" note={`${secs(t.bidMs)} bid, ${secs(t.playMs)} turn`}>

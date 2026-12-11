@@ -22,6 +22,7 @@ import {
   startGame,
   until,
   type Harness,
+  readyAll,
 } from './helpers.ts';
 
 const rooms: Harness[] = [];
@@ -79,8 +80,11 @@ describe('faces', () => {
     ]);
 
     await send(h, 'p0', msg('start'));
+    expect(h.conns.p0!.errors).toEqual(['notReady']);
+    await readyAll(h);
+    await send(h, 'p0', msg('start'));
     await send(h, 'p0', msg('setAvatar', { avatar: before[2]! }));
-    expect(h.conns.p0!.errors).toEqual(['wrongPhase']);
+    expect(h.conns.p0!.errors).toEqual(['notReady', 'wrongPhase']);
   });
 });
 

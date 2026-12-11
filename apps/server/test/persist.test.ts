@@ -373,6 +373,13 @@ describe('server recovery end to end', () => {
         cs[0]!.messages.filter((m) => m.type === 'event' && m.payload.e === 'memberJoined')
           .length === 2,
     );
+    cs[1]!.send('ready', { ready: true });
+    cs[2]!.send('ready', { ready: true });
+    await cs[0]!.waitFor(
+      () =>
+        cs[0]!.messages.filter((m) => m.type === 'event' && m.payload.e === 'memberUpdated')
+          .length >= 2,
+    );
     cs[0]!.send('start', {});
     await cs[1]!.waitFor(() =>
       cs[1]!.messages.some((m) => m.type === 'event' && m.payload.e === 'roundStarted'),

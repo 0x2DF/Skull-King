@@ -32,6 +32,7 @@ export type ErrorCode =
   | 'notInRoom'
   | 'notHost'
   | 'notEnoughPlayers'
+  | 'notReady'
   | 'gameStarted'
   | 'avatarTaken'
   | 'notSeated'

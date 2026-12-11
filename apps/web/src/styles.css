@@ -2005,3 +2005,173 @@ table.scores tr.miss td:nth-child(7) {
   white-space: nowrap;
   text-overflow: ellipsis;
 }
+
+/* ---- The card winning the trick: a crown, plus a theme the player picks. ---- */
+.trick-card {
+  position: relative;
+}
+.trick-card.leading {
+  z-index: 1;
+}
+.trick-card:not(.leading) .card img {
+  filter: brightness(0.85);
+}
+.trick {
+  --lead: var(--gold);
+  --lead-hi: var(--gold-hi);
+}
+.trick[data-lead='red'] {
+  --lead: #ff2d55;
+  --lead-hi: #ffb3c4;
+}
+.trick[data-lead='sparks'] {
+  --lead: #ff9d2e;
+  --lead-hi: #fff1a8;
+}
+.trick .card.highlight img {
+  outline: 3px solid var(--lead);
+  box-shadow:
+    0 0 22px var(--lead),
+    0 0 4px var(--lead-hi);
+  animation: lead-pulse 1.6s ease-in-out infinite;
+}
+@keyframes lead-pulse {
+  50% {
+    box-shadow:
+      0 0 36px var(--lead),
+      0 0 8px var(--lead-hi);
+  }
+}
+.trick[data-lead='red'] .card.highlight img {
+  box-shadow:
+    0 0 26px #ff2d55,
+    0 0 60px rgba(40, 90, 255, 0.35);
+}
+.trick[data-lead='rainbow'] .card.highlight img {
+  outline-color: #f0f;
+  animation: lead-hue 3s linear infinite;
+  box-shadow: 0 0 26px #f0f;
+}
+@keyframes lead-hue {
+  to {
+    filter: hue-rotate(360deg);
+  }
+}
+.leader-mark {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.crown-badge {
+  position: absolute;
+  top: -16px;
+  left: 50%;
+  translate: -50% 0;
+  font-size: 1.4rem;
+  filter: drop-shadow(0 2px 3px #000);
+  animation: crown-bob 1.4s ease-in-out infinite;
+}
+@keyframes crown-bob {
+  50% {
+    translate: -50% -4px;
+  }
+}
+.trick[data-lead='red'] .crown-badge {
+  filter: drop-shadow(0 0 6px #ff2d55) hue-rotate(-40deg);
+}
+.trick[data-lead='rainbow'] .crown-badge,
+.trick[data-lead='aurora'] .crown-badge {
+  animation:
+    crown-bob 1.4s ease-in-out infinite,
+    crown-hue 3s linear infinite;
+}
+@keyframes crown-hue {
+  to {
+    filter: drop-shadow(0 2px 3px #000) hue-rotate(360deg);
+  }
+}
+/* Rainbow light: a slowly turning spectrum glowing out from behind the card. */
+.trick[data-lead='aurora'] .leader-mark::before {
+  content: '';
+  position: absolute;
+  inset: -18%;
+  z-index: -1;
+  border-radius: 50%;
+  background: conic-gradient(#f00, #ff0, #0f0, #0ff, #00f, #f0f, #f00);
+  filter: blur(18px);
+  opacity: 0.8;
+  animation: spin 4s linear infinite;
+}
+@keyframes spin {
+  to {
+    rotate: 1turn;
+  }
+}
+/* Motes drifting up off the card (sparks and rainbow light). */
+.leader-mark i {
+  display: none;
+  position: absolute;
+  left: calc(8% + var(--i) * 7.5%);
+  bottom: 10%;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--lead-hi);
+  box-shadow: 0 0 6px var(--lead);
+  animation: mote 1.8s ease-out infinite;
+  animation-delay: calc(var(--i) * -0.15s);
+}
+.trick[data-lead='sparks'] .leader-mark i,
+.trick[data-lead='aurora'] .leader-mark i {
+  display: block;
+}
+.trick[data-lead='aurora'] .leader-mark i {
+  background: hsl(calc(var(--i) * 30) 100% 70%);
+  box-shadow: 0 0 6px hsl(calc(var(--i) * 30) 100% 60%);
+}
+@keyframes mote {
+  from {
+    opacity: 1;
+    transform: translate(0, 0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translate(calc((var(--i) - 6) * 4px), -70px) scale(0.3);
+  }
+}
+.lead-theme {
+  font-size: 0.8rem;
+  max-width: 9rem;
+}
+@media (prefers-reduced-motion: reduce) {
+  .trick .card.highlight img,
+  .crown-badge,
+  .leader-mark i,
+  .leader-mark::before {
+    animation: none !important;
+  }
+}
+
+/* Rules: card pictures are buttons that show the card large. */
+.card-peek {
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: zoom-in;
+}
+.card-preview {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: grid;
+  place-items: center;
+  background: rgba(0, 0, 0, 0.45);
+  cursor: zoom-out;
+}
+.card-preview img {
+  height: min(80vh, 560px);
+  max-width: 90vw;
+  object-fit: contain;
+  border-radius: 12px;
+  box-shadow: 0 10px 40px rgba(0, 0, 0, 0.8);
+}

@@ -45,6 +45,18 @@ async function lobby(n: number, config?: object): Promise<{ cs: TestClient[]; co
   return { cs, code };
 }
 
+/** Everyone but the host says they are ready, and the host has heard it. */
+async function readyUp(cs: TestClient[]): Promise<void> {
+  const [host, ...rest] = cs as [TestClient, ...TestClient[]];
+  rest.forEach((c) => c.send('ready', { ready: true }));
+  await host.waitFor(
+    () =>
+      host.messages.filter(
+        (m) => m.type === 'event' && m.payload.e === 'memberUpdated' && m.payload.ready === true,
+      ).length >= rest.length,
+  );
+}
+
 const shortGame = {
   scoring: 'classic',
   cards: { tigress: false, loot: false, kraken: false, whale: false },
@@ -185,6 +197,7 @@ describe('rooms', () => {
       cs[0]!.messages.some((m) => m.type === 'event' && m.payload.e === 'memberLeft'),
     );
     cs[0]!.send('setConfig', { config: shortGame as never });
+    await readyUp(cs.slice(0, 7));
     cs[0]!.send('start', {});
     await cs[0]!.waitFor(() =>
       cs[0]!.messages.some((m) => m.type === 'event' && m.payload.e === 'gameStarted'),
@@ -351,6 +364,7 @@ describe('a full game over websockets', () => {
   it('plays 3 players through to game over with contiguous events and no leaks', async () => {
     const { cs } = await lobby(3, shortGame);
     cs.forEach(drive);
+    await readyUp(cs);
     cs[0]!.send('start', {});
     await Promise.all(
       cs.map((c) =>
@@ -382,6 +396,7 @@ describe('a full game over websockets', () => {
 
   it('rejects illegal moves with a rule error and keeps the game going', async () => {
     const { cs } = await lobby(3, shortGame);
+    await readyUp(cs);
     cs[0]!.send('start', {});
     await Promise.all(
       cs.map((c) =>
@@ -400,6 +415,7 @@ describe('a full game over websockets', () => {
 
   it('keeps your seat across a reconnect and sends a snapshot', async () => {
     const { cs } = await lobby(3, shortGame);
+    await readyUp(cs);
     cs[0]!.send('start', {});
     await cs[1]!.waitFor(() =>
       cs[1]!.messages.some((m) => m.type === 'event' && m.payload.e === 'roundStarted'),

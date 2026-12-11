@@ -526,6 +526,9 @@ export class Room {
     if (this.status !== 'lobby') return fail('wrongPhase', 'the game has already started');
     const n = this.members.length;
     if (n < 3) return fail('notEnoughPlayers', 'at least 3 players are needed');
+    // The host starting counts as the host being ready; bots are always ready.
+    if (this.members.some((m) => m.id !== rec.id && !m.ready))
+      return fail('notReady', 'everyone must be ready before the game starts');
     const seats: Seat[] = this.members.map((m) => ({ id: m.id, name: m.name }));
     const config = this.toGameConfig(this.config, n);
     const seed = this.deps.newSeed();
