@@ -35,6 +35,7 @@ class GameActivity : ComponentActivity() {
     private lateinit var start: String
     private var origin: String? = null
     private var failed = false
+    private var safeTopPx = 0
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -50,13 +51,15 @@ class GameActivity : ComponentActivity() {
         loading = findViewById(R.id.loading)
         error = findViewById(R.id.error)
 
-        // The bars are hidden, but keep the page clear of the camera cutout plus a small gap at
-        // the top, and keep chat and name fields above the keyboard (adjustResize can't here).
-        val gap = resources.getDimensionPixelSize(R.dimen.top_gap)
+        // The page draws all the way to the top so its own top bar fills the space by the camera.
+        // It learns how much to leave from --safe-top (see applySafeTop). Sides stay clear of a
+        // landscape cutout, and the bottom rises with the keyboard (adjustResize can't here).
         ViewCompat.setOnApplyWindowInsetsListener(findViewById(android.R.id.content)) { v, insets ->
             val cutout = insets.getInsets(WindowInsetsCompat.Type.displayCutout())
             val ime = insets.getInsets(WindowInsetsCompat.Type.ime())
-            v.setPadding(cutout.left, cutout.top + gap, cutout.right, maxOf(ime.bottom, cutout.bottom))
+            v.setPadding(cutout.left, 0, cutout.right, maxOf(ime.bottom, cutout.bottom))
+            safeTopPx = cutout.top
+            applySafeTop()
             insets
         }
 
@@ -119,6 +122,16 @@ class GameActivity : ComponentActivity() {
     }
 
     /** [detail] is what the WebView reported, shown small so a failure can be told apart. */
+    /** Tell the page how far the camera cutout reaches, in CSS pixels (which are dp). */
+    private fun applySafeTop() {
+        if (!::web.isInitialized) return
+        val css = safeTopPx / resources.displayMetrics.density
+        web.evaluateJavascript(
+            "document.documentElement.style.setProperty('--safe-top', '${css}px')",
+            null,
+        )
+    }
+
     private fun showError(detail: String) {
         findViewById<TextView>(R.id.error_code).text = "$detail\n$start"
         failed = true
@@ -156,6 +169,7 @@ class GameActivity : ComponentActivity() {
         }
 
         override fun onPageFinished(view: WebView, url: String?) {
+            applySafeTop()
             loading.isVisible = false
             if (!failed) error.isVisible = false
         }
