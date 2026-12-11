@@ -8,10 +8,12 @@ import {
   type RoomConfig,
 } from '@skull-king/protocol';
 import { artUrl } from '../cards.ts';
+import { useInviteLink } from '../net/lan.ts';
 import { Icon } from './Icon.tsx';
 import { MuteButton } from './Mute.tsx';
 import { useStore } from '../state/store.ts';
 import { Portrait } from './Portrait.tsx';
+import { QrCode } from './QrCode.tsx';
 import { Chat } from './SidePanel.tsx';
 import { SoundToggle } from './SoundToggle.tsx';
 
@@ -227,15 +229,45 @@ function Group({ title, note, children }: { title: string; note: string; childre
   );
 }
 
-/** The room code spelt out in tiles, with a button that copies the invite link. */
+/**
+ * The room code spelt out in tiles, a button that copies the invite link and one that shows it
+ * as a QR code. On a plain-http LAN address there is no clipboard, so copying falls back to the
+ * share sheet, then to the link shown selected for copying by hand.
+ */
 function RoomCode({ code }: { code: string }) {
-  const [copied, setCopied] = useState(false);
+  const [status, setStatus] = useState('');
+  const [open, setOpen] = useState(false);
+  const field = useRef<HTMLInputElement>(null);
+  const link = useInviteLink(code);
   useEffect(() => {
-    if (!copied) return;
-    const id = setTimeout(() => setCopied(false), 1600);
+    if (!status) return;
+    const id = setTimeout(() => setStatus(''), 1600);
     return () => clearTimeout(id);
-  }, [copied]);
-  const link = `${location.origin}${location.pathname}#${code}`;
+  }, [status]);
+  useEffect(() => {
+    if (open) field.current?.select();
+  }, [open]);
+
+  const copy = async () => {
+    if (navigator.clipboard) {
+      try {
+        await navigator.clipboard.writeText(link);
+        return setStatus('Link copied');
+      } catch {
+        // denied: fall through to showing the link
+      }
+    } else if (navigator.share) {
+      try {
+        return await navigator.share({ title: 'Skull King', url: link });
+      } catch (e) {
+        if (e instanceof DOMException && e.name === 'AbortError') return; // the player closed it
+      }
+    }
+    setOpen(true);
+    field.current?.select();
+    setStatus('Copy the link below');
+  };
+
   return (
     <div className="room-code">
       <h2 aria-label={`Room ${code}`}>
@@ -251,13 +283,38 @@ function RoomCode({ code }: { code: string }) {
         className="btn icon-btn"
         aria-label="Copy invite link"
         title="Copy invite link"
-        onClick={() => void navigator.clipboard?.writeText(link).then(() => setCopied(true))}
+        onClick={() => void copy()}
       >
-        {copied ? <Icon name="check" /> : <Icon name="copy" />}
+        {status === 'Link copied' ? <Icon name="check" /> : <Icon name="copy" />}
+      </button>
+      <button
+        type="button"
+        className="btn icon-btn"
+        aria-label="Show invite QR code"
+        aria-expanded={open}
+        title="Show invite QR code"
+        onClick={() => setOpen((o) => !o)}
+      >
+        <Icon name="qr" />
       </button>
       <span className="copied" role="status">
-        {copied ? 'Link copied' : ''}
+        {status}
       </span>
+      {open && (
+        <div className="invite">
+          <QrCode text={link} label={`QR code for ${link}`} />
+          <label>
+            <span>Scan to join, or open this link on the same Wi-Fi</span>
+            <input
+              ref={field}
+              readOnly
+              value={link}
+              aria-label="Invite link"
+              onFocus={(e) => e.currentTarget.select()}
+            />
+          </label>
+        </div>
+      )}
     </div>
   );
 }

@@ -19,6 +19,9 @@ import { RoomRegistry } from './registry.ts';
 import { ReplayArchive } from './replays.ts';
 import { defaultRoomConfig, MAX_ROOM_MEMBERS, type Connection, type RoomLimits } from './room.ts';
 import { SessionStore } from './sessions.ts';
+import { isLoopback, lanAddresses } from './lan.ts';
+import { lanPage } from './lan-page.ts';
+import { serveWebApp } from './static.ts';
 
 export const SESSION_COOKIE = 'sk_session';
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -46,6 +49,12 @@ export interface ServerOptions {
   metricsToken?: string;
   /** Delay between retries of failed database writes (tests make it tiny). */
   retryDelay?: (ms: number) => Promise<void>;
+  /** Serve the built web app from this directory (`apps/web/dist`), so one port does everything. */
+  webRoot?: string;
+  /** This machine's LAN addresses, for `/api/lan-info` (tests pass a fixed list). */
+  lanAddresses?: () => string[];
+  /** Serve the host's "how to join" page at `/lan` (QR code and steps), on loopback only. */
+  lanPage?: { serviceName?: string };
 }
 
 export interface SkullKingServer {
@@ -134,6 +143,32 @@ export function buildServer(opts: ServerOptions = {}): SkullKingServer {
     const replay = store ? await store.loadReplay(id) : (archive?.get(id) ?? null);
     return replay ?? reply.code(404).send({ error: 'not found' });
   });
+
+  // The PC's own network addresses, so a host browsing on localhost can share a link others can
+  // open. Only answered on loopback: other devices already know the address they used.
+  app.get('/api/lan-info', async (req, reply) => {
+    if (!isLoopback(req.socket.remoteAddress)) return reply.code(404).send({ error: 'not found' });
+    return { addresses: (opts.lanAddresses ?? lanAddresses)() };
+  });
+
+  if (opts.lanPage) {
+    const { serviceName } = opts.lanPage;
+    app.get('/lan', async (req, reply) => {
+      if (!isLoopback(req.socket.remoteAddress))
+        return reply.code(404).send({ error: 'not found' });
+      // Players use the same port this page was opened on.
+      const port = new URL(`http://${req.headers.host ?? 'x'}`).port;
+      const urls = (opts.lanAddresses ?? lanAddresses)().map(
+        (ip) => `http://${ip}${port ? `:${port}` : ''}/`,
+      );
+      return reply
+        .type('text/html; charset=utf-8')
+        .header('cache-control', 'no-store')
+        .send(lanPage({ urls, ...(serviceName && { serviceName }) }));
+    });
+  }
+
+  if (opts.webRoot) serveWebApp(app, opts.webRoot);
 
   app.get('/healthz', async () => ({
     ok: true,
