@@ -1807,49 +1807,79 @@ table.scores tr.miss td:nth-child(7) {
 }
 
 @media (max-width: 860px) {
+  /* Only a slim tab strip takes room under the table. Opened, the panel becomes a sheet over
+     the table, half the screen tall, with the tabs on top and a close strip at the bottom. The
+     strip's row keeps its height either way, so the table never changes size. */
   .main {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: minmax(0, 1fr) auto;
-  }
-  /* Only the tab strip takes room under the table. Opened, the panel slides up over the
-     table to half the screen instead of squeezing it. */
-  .side {
     position: relative;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) 38px;
+  }
+  .side {
+    background: var(--panel);
     border-left: none;
     border-top: 2px solid #8a5a2c;
-  }
-  .side-toggle {
-    display: block;
   }
   .standings,
   .side-body {
     display: none;
   }
-  /* Open, the panel is one sheet: the frame comes up from the tab strip with rounded top
-     corners and holds the parchment page above the tabs. */
-  .side.open {
-    background: var(--panel);
-    border-top-color: transparent;
+  .side-toggle {
+    display: block;
+    background: none;
+    color: var(--muted);
   }
-  .side.open .side-body {
-    display: grid;
+  /* Phone tabs are plain labels; the chosen one gets a gold underline. */
+  .tabs {
+    gap: 0;
+    padding: 0;
+  }
+  .tabs button {
+    padding: 7px 7px 6px;
+    background: none;
+    border-radius: 0;
+    border-bottom: 3px solid transparent;
+  }
+  .tabs button.on {
+    background: none;
+    color: var(--gold);
+    border-bottom-color: var(--gold);
+  }
+  .side.open {
     position: absolute;
     z-index: 10; /* over the table, under dialogs (20) and toasts (40) */
     left: 0;
     right: 0;
-    bottom: calc(100% - 2px); /* over the strip's top border, so frame and strip join */
-    /* Half the screen in all, counting the 36px tab strip (2px of which it overlaps). */
-    height: calc(50dvh - 34px);
-    padding-top: 8px;
-    background: var(--panel);
+    bottom: 0;
+    height: 50dvh;
+    overflow: hidden;
     border: 2px solid #8a5a2c;
     border-bottom: none;
     border-radius: 16px 16px 0 0;
     box-shadow: 0 -10px 24px rgba(0, 0, 0, 0.45);
   }
+  /* Lay the tabs, the page and the toggle out as one column: tabs, page, close strip. */
+  .side.open .side-head {
+    display: contents;
+  }
+  .side.open .tabs {
+    flex: none; /* it grows sideways in the strip, not downwards in the sheet */
+    border-bottom: 1px solid #8a5a2c;
+  }
+  .side.open .side-body {
+    display: grid;
+    order: 1;
+    padding-top: 6px;
+  }
   .side.open .side-body > * {
     margin: 0 6px;
     border-radius: 10px 10px 0 0;
+  }
+  .side.open .side-toggle {
+    order: 2;
+    flex: none;
+    width: 100%;
+    min-height: 28px;
   }
 }
 
