@@ -1,0 +1,4 @@
+# The Gradle wrapper script runs in sh/bash and breaks with CRLF line endings.
+Skull-King-apk/gradlew text eol=lf
+Skull-King-apk/gradlew.bat text eol=crlf
+*.jar binary

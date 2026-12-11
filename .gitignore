@@ -7,3 +7,12 @@ coverage/
 
 # Source scans and other large inputs, kept out of the repo
 docs/raw-assets/
+
+# Android (Skull-King-apk)
+Skull-King-apk/.gradle/
+Skull-King-apk/**/build/
+Skull-King-apk/local.properties
+Skull-King-apk/.idea/
+Skull-King-apk/*.iml
+Skull-King-apk/**/*.keystore
+Skull-King-apk/**/*.jks

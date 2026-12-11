@@ -22,6 +22,8 @@
   --wood: linear-gradient(160deg, #8a5a2c, #4c2c14 35%, #6e431f 65%, #35200f);
   --display: 'Palatino Linotype', 'Book Antiqua', Palatino, Georgia, serif;
   --lift: 0 10px 24px rgba(0, 0, 0, 0.45);
+  /* Room the Android app asks for at the top, beside the camera cutout; 0 in a browser. */
+  --safe-top: 0px;
   font-family:
     system-ui,
     -apple-system,
@@ -151,13 +153,14 @@ a.btn {
   top: 0;
   z-index: 30;
   text-align: center;
-  padding: 6px;
+  padding: calc(6px + var(--safe-top)) 6px 6px;
   background: var(--coral);
   color: #fff;
 }
 .banner.pause {
   background: #7a4a0c;
   position: static;
+  padding: 6px; /* sits under the top bar, which already leaves the room */
 }
 .toasts {
   position: fixed;
@@ -182,7 +185,7 @@ a.btn {
 .lobby,
 .final {
   max-width: 760px;
-  margin: 24px auto;
+  margin: calc(24px + var(--safe-top)) auto 24px;
   padding: 24px;
   display: grid;
   gap: 16px;
@@ -198,7 +201,7 @@ a.btn {
   .home,
   .lobby,
   .final {
-    margin: 8px;
+    margin: calc(8px + var(--safe-top)) 8px 8px;
     padding: 16px;
   }
 }
@@ -861,7 +864,7 @@ input[type='range'] {
   grid-template-columns: 1fr auto 1fr;
   align-items: center;
   gap: 12px;
-  padding: 6px 16px;
+  padding: calc(6px + var(--safe-top)) 16px 6px;
   background: rgba(18, 10, 34, 0.88);
   border-bottom: 2px solid #8a5a2c;
 }
@@ -1627,7 +1630,7 @@ button.card.dimmed {
   grid-template-rows: minmax(0, max-content);
   place-content: center;
   z-index: 20;
-  padding: 12px;
+  padding: calc(12px + var(--safe-top)) 12px 12px;
 }
 .modal-body {
   max-height: 100%;
@@ -1734,7 +1737,7 @@ table.scores tr.miss td:nth-child(7) {
 .replay {
   max-width: 900px;
   margin: 0 auto;
-  padding: 16px;
+  padding: calc(16px + var(--safe-top)) 16px 16px;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 12px;
@@ -1804,25 +1807,79 @@ table.scores tr.miss td:nth-child(7) {
 }
 
 @media (max-width: 860px) {
+  /* Only a slim tab strip takes room under the table. Opened, the panel becomes a sheet over
+     the table, half the screen tall, with the tabs on top and a close strip at the bottom. The
+     strip's row keeps its height either way, so the table never changes size. */
   .main {
+    position: relative;
     grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: minmax(0, 1fr) auto;
+    grid-template-rows: minmax(0, 1fr) 38px;
   }
   .side {
+    background: var(--panel);
     border-left: none;
     border-top: 2px solid #8a5a2c;
-  }
-  .side-toggle {
-    display: block;
   }
   .standings,
   .side-body {
     display: none;
   }
+  .side-toggle {
+    display: block;
+    background: none;
+    color: var(--muted);
+  }
+  /* Phone tabs are plain labels; the chosen one gets a gold underline. */
+  .tabs {
+    gap: 0;
+    padding: 0;
+  }
+  .tabs button {
+    padding: 7px 7px 6px;
+    background: none;
+    border-radius: 0;
+    border-bottom: 3px solid transparent;
+  }
+  .tabs button.on {
+    background: none;
+    color: var(--gold);
+    border-bottom-color: var(--gold);
+  }
+  .side.open {
+    position: absolute;
+    z-index: 10; /* over the table, under dialogs (20) and toasts (40) */
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 50dvh;
+    overflow: hidden;
+    border: 2px solid #8a5a2c;
+    border-bottom: none;
+    border-radius: 16px 16px 0 0;
+    box-shadow: 0 -10px 24px rgba(0, 0, 0, 0.45);
+  }
+  /* Lay the tabs, the page and the toggle out as one column: tabs, page, close strip. */
+  .side.open .side-head {
+    display: contents;
+  }
+  .side.open .tabs {
+    flex: none; /* it grows sideways in the strip, not downwards in the sheet */
+    border-bottom: 1px solid #8a5a2c;
+  }
   .side.open .side-body {
     display: grid;
+    order: 1;
+    padding-top: 6px;
+  }
+  .side.open .side-body > * {
+    margin: 0 6px;
+    border-radius: 10px 10px 0 0;
+  }
+  .side.open .side-toggle {
+    order: 2;
     flex: none;
-    height: 180px;
+    width: 100%;
+    min-height: 28px;
   }
 }
 
@@ -1833,7 +1890,7 @@ table.scores tr.miss td:nth-child(7) {
   .topbar {
     grid-template-columns: auto 1fr auto;
     gap: 8px;
-    padding: 4px 8px;
+    padding: calc(4px + var(--safe-top)) 8px 4px;
   }
   .wordmark {
     font-size: 1rem;

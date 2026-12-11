@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Skull King</string>
+    <string name="title">Join a game</string>
+    <string name="subtitle">Connect to the same Wi-Fi as the PC running <b>pnpm lan</b>.</string>
+    <string name="on_network">On this network</string>
+    <string name="searching">Looking for games…</string>
+    <string name="none_found">No games found yet. Is the PC on this Wi-Fi? You can also scan its QR code.</string>
+    <string name="scan">Scan QR code</string>
+    <string name="address_hint">PC address, e.g. 192.168.1.20</string>
+    <string name="join">Join</string>
+    <string name="recent">Recent</string>
+    <string name="bad_address">That doesn\'t look like an address.</string>
+    <string name="bad_qr">That QR code isn\'t a game link.</string>
+    <string name="version_mismatch">different version</string>
+    <string name="leave_title">Leave the game?</string>
+    <string name="leave_body">Your seat is kept for a while; you can come back from the game list.</string>
+    <string name="leave">Leave</string>
+    <string name="stay">Stay</string>
+    <string name="cant_reach">Can\'t reach the game</string>
+    <string name="cant_reach_body">Check that this phone is on the same Wi-Fi as the PC and that the PC is still hosting.</string>
+    <string name="reconnect">Reconnect</string>
+    <string name="back_to_list">Back to games</string>
+    <string name="need_local_network">Skull King needs local network access to find and reach the PC running the game.</string>
+    <string name="allow">Allow access</string>
+    <string name="open_settings">Open settings</string>
+</resources>
