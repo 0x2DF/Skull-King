@@ -210,6 +210,20 @@ describe('Final and summary', () => {
 });
 
 describe('Table', () => {
+  it('folds the side panel away when the open tab is tapped again', () => {
+    useStore.setState({ view: room({ status: 'playing', game: game() }) });
+    render(<Table />);
+    const toggle = screen.getByRole('button', { name: 'Side panel' });
+    const chat = screen.getByRole('tab', { name: 'Chat' });
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    fireEvent.click(chat);
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+    expect(chat.getAttribute('aria-selected')).toBe('true');
+    fireEvent.click(screen.getByRole('tab', { name: 'Rules' })); // another tab: stays open
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+    fireEvent.click(screen.getByRole('tab', { name: 'Rules' })); // same tab: folds away
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+  });
   it('shows the bid picker, then waits for the others', () => {
     vi.useFakeTimers();
     const g = game({

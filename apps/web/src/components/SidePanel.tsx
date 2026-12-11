@@ -281,6 +281,8 @@ export function SidePanel() {
               aria-selected={tab === t}
               className={tab === t ? 'on' : ''}
               onClick={() => {
+                // On a phone, tapping the tab that is already open folds the panel away.
+                if (open && tab === t) return setOpen(false);
                 setTab(t);
                 setOpen(true);
               }}
