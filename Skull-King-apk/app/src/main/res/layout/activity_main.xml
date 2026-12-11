@@ -39,6 +39,34 @@
             android:textColor="@color/muted"
             android:textSize="14sp" />
 
+        <LinearLayout
+            android:id="@+id/permission"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="20dp"
+            android:background="@drawable/row_bg"
+            android:orientation="vertical"
+            android:padding="16dp"
+            android:visibility="gone">
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="@string/need_local_network"
+                android:textColor="@color/text" />
+
+            <Button
+                android:id="@+id/permission_button"
+                android:layout_width="match_parent"
+                android:layout_height="48dp"
+                android:layout_marginTop="12dp"
+                android:background="@drawable/btn_gold"
+                android:text="@string/allow"
+                android:textAllCaps="false"
+                android:textColor="@color/ink"
+                android:textStyle="bold" />
+        </LinearLayout>
+
         <TextView
             style="@style/SectionLabel"
             android:text="@string/on_network" />

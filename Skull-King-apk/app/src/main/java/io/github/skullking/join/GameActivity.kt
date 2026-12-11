@@ -15,6 +15,7 @@ import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.Button
+import android.widget.TextView
 import androidx.activity.ComponentActivity
 import androidx.activity.addCallback
 import androidx.core.view.ViewCompat
@@ -113,7 +114,9 @@ class GameActivity : ComponentActivity() {
         web.loadUrl(current ?: start)
     }
 
-    private fun showError() {
+    /** [detail] is what the WebView reported, shown small so a failure can be told apart. */
+    private fun showError(detail: String) {
+        findViewById<TextView>(R.id.error_code).text = "$detail\n$start"
         failed = true
         loading.isVisible = false
         error.isVisible = true
@@ -154,7 +157,7 @@ class GameActivity : ComponentActivity() {
         }
 
         override fun onReceivedError(view: WebView, request: WebResourceRequest, err: WebResourceError) {
-            if (request.isForMainFrame) showError()
+            if (request.isForMainFrame) showError("${err.description} (${err.errorCode})")
         }
 
         override fun onReceivedHttpError(
@@ -162,7 +165,7 @@ class GameActivity : ComponentActivity() {
             request: WebResourceRequest,
             response: WebResourceResponse,
         ) {
-            if (request.isForMainFrame && response.statusCode >= 500) showError()
+            if (request.isForMainFrame && response.statusCode >= 500) showError("HTTP ${response.statusCode}")
         }
     }
 

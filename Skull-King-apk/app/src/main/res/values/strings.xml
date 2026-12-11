@@ -21,4 +21,7 @@
     <string name="cant_reach_body">Check that this phone is on the same Wi-Fi as the PC and that the PC is still hosting.</string>
     <string name="reconnect">Reconnect</string>
     <string name="back_to_list">Back to games</string>
+    <string name="need_local_network">Skull King needs local network access to find and reach the PC running the game.</string>
+    <string name="allow">Allow access</string>
+    <string name="open_settings">Open settings</string>
 </resources>

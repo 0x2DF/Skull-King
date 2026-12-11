@@ -1,6 +1,11 @@
 package io.github.skullking.join
 
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
 import android.view.LayoutInflater
 import android.view.View
 import android.view.inputmethod.EditorInfo
@@ -10,9 +15,11 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.ComponentActivity
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.lifecycle.Lifecycle
 import com.journeyapps.barcodescanner.ScanContract
 import com.journeyapps.barcodescanner.ScanOptions
 
@@ -24,7 +31,25 @@ class MainActivity : ComponentActivity() {
     private lateinit var foundStatus: TextView
     private lateinit var address: EditText
 
+    private lateinit var permissionCard: View
+    private lateinit var permissionButton: Button
+
+    /** Whether the permission prompt has been shown; after a refusal only Settings can grant it. */
+    private var wasAsked = false
+
+    /** A host picked before local network access was granted; opened once it is. */
+    private var pendingOpen: Host? = null
+
     private val giveUp = Runnable { foundStatus.setText(R.string.none_found) }
+
+    private val askLocalNetwork =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+            if (granted) {
+                pendingOpen?.let { open(it) }
+            }
+            pendingOpen = null
+            refreshAccess()
+        }
 
     private val scan = registerForActivityResult(ScanContract()) { result ->
         val text = result.contents ?: return@registerForActivityResult // cancelled
@@ -42,6 +67,13 @@ class MainActivity : ComponentActivity() {
         foundStatus = findViewById(R.id.found_status)
         address = findViewById(R.id.address)
         discovery = HostDiscovery(this, ::showFound)
+        permissionCard = findViewById(R.id.permission)
+        permissionButton = findViewById(R.id.permission_button)
+        permissionButton.setOnClickListener { requestOrOpenSettings() }
+        if (savedInstanceState == null && needsLocalNetwork()) {
+            wasAsked = true
+            askLocalNetwork.launch(LOCAL_NETWORK)
+        }
 
         findViewById<Button>(R.id.scan).setOnClickListener {
             scan.launch(
@@ -62,10 +94,40 @@ class MainActivity : ComponentActivity() {
         super.onStart()
         showFound(emptyList())
         foundStatus.setText(R.string.searching)
+        showRecent()
+        refreshAccess()
+    }
+
+    /** Show the permission card, or search the network once access is granted. */
+    private fun refreshAccess() {
+        val blocked = needsLocalNetwork()
+        permissionCard.visibility = if (blocked) View.VISIBLE else View.GONE
+        // Asked before and refused for good: only Settings can grant it now.
+        val settingsOnly = blocked && wasAsked && !shouldShowRequestPermissionRationale(LOCAL_NETWORK)
+        permissionButton.setText(if (settingsOnly) R.string.open_settings else R.string.allow)
+        if (blocked) foundStatus.text = ""
+        if (blocked || discovery.isRunning || !lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) return
+        foundStatus.setText(R.string.searching)
+        foundStatus.removeCallbacks(giveUp)
         foundStatus.postDelayed(giveUp, SEARCH_HINT_MS)
         discovery.start()
-        showRecent()
     }
+
+    private fun requestOrOpenSettings() {
+        if (wasAsked && !shouldShowRequestPermissionRationale(LOCAL_NETWORK)) {
+            startActivity(
+                Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null)),
+            )
+        } else {
+            wasAsked = true
+            askLocalNetwork.launch(LOCAL_NETWORK)
+        }
+    }
+
+    /** Android 17 (API 37) and up keep apps off the LAN until the player allows it. */
+    private fun needsLocalNetwork(): Boolean =
+        Build.VERSION.SDK_INT >= 37 &&
+            checkSelfPermission(LOCAL_NETWORK) != PackageManager.PERMISSION_GRANTED
 
     override fun onStop() {
         foundStatus.removeCallbacks(giveUp)
@@ -83,6 +145,12 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun open(host: Host) {
+        if (needsLocalNetwork()) {
+            pendingOpen = host
+            wasAsked = true
+            askLocalNetwork.launch(LOCAL_NETWORK)
+            return
+        }
         recent.add(host.copy(url = HostAddress.withoutFragment(host.url), version = null))
         startActivity(GameActivity.intent(this, host.url))
     }
@@ -131,5 +199,6 @@ class MainActivity : ComponentActivity() {
 
     companion object {
         private const val SEARCH_HINT_MS = 4000L
+        private const val LOCAL_NETWORK = "android.permission.ACCESS_LOCAL_NETWORK"
     }
 }

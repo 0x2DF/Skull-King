@@ -44,6 +44,16 @@
             android:text="@string/cant_reach_body"
             android:textColor="@color/muted" />
 
+        <TextView
+            android:id="@+id/error_code"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:fontFamily="monospace"
+            android:gravity="center"
+            android:textColor="@color/muted"
+            android:textSize="12sp" />
+
         <Button
             android:id="@+id/reconnect"
             android:layout_width="220dp"
