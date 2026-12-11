@@ -50,9 +50,13 @@ class GameActivity : ComponentActivity() {
         loading = findViewById(R.id.loading)
         error = findViewById(R.id.error)
 
-        // Keep chat and name fields above the keyboard: with no decor insets, adjustResize can't.
+        // The bars are hidden, but keep the page clear of the camera cutout plus a small gap at
+        // the top, and keep chat and name fields above the keyboard (adjustResize can't here).
+        val gap = resources.getDimensionPixelSize(R.dimen.top_gap)
         ViewCompat.setOnApplyWindowInsetsListener(findViewById(android.R.id.content)) { v, insets ->
-            v.setPadding(0, 0, 0, insets.getInsets(WindowInsetsCompat.Type.ime()).bottom)
+            val cutout = insets.getInsets(WindowInsetsCompat.Type.displayCutout())
+            val ime = insets.getInsets(WindowInsetsCompat.Type.ime())
+            v.setPadding(cutout.left, cutout.top + gap, cutout.right, maxOf(ime.bottom, cutout.bottom))
             insets
         }
 

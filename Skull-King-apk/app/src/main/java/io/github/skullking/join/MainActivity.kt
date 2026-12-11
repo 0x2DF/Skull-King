@@ -188,11 +188,13 @@ class MainActivity : ComponentActivity() {
     /** Draw edge to edge (required from Android 15) and keep content clear of bars and keyboard. */
     private fun fitSystemBars(root: View) {
         WindowCompat.setDecorFitsSystemWindows(window, false)
+        val gap = resources.getDimensionPixelSize(R.dimen.top_gap)
         ViewCompat.setOnApplyWindowInsetsListener(root) { v, insets ->
             val bars = insets.getInsets(
-                WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.ime(),
+                WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.ime() or
+                    WindowInsetsCompat.Type.displayCutout(),
             )
-            v.setPadding(bars.left, bars.top, bars.right, bars.bottom)
+            v.setPadding(bars.left, bars.top + gap, bars.right, bars.bottom)
             insets
         }
     }
