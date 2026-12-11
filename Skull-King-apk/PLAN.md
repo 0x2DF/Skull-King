@@ -3,7 +3,7 @@
 A thin Android client for offline LAN games hosted on a PC. It finds the host, then plays in a
 full-screen WebView. The PC does all the hosting. The app only joins.
 
-Status: draft, 2026-12-10. Branch `android-app`.
+Status: Phase 1 done, 2026-12-10.
 
 ---
 
@@ -27,7 +27,7 @@ the app's list. Its players join by QR code or address instead.
 
 ## Phases
 
-### Phase 1: Join app (`Skull-King-apk/app/`) — built, not yet run on a phone
+### Phase 1: Join app (`Skull-King-apk/app/`) — done, played on a phone
 
 The game UI is always loaded **from the PC**, never bundled, so the app and the server can't
 drift out of sync and the app doesn't change when the game does.
