@@ -20,6 +20,7 @@ async function lobby(h: Harness, bots: ('easy' | 'medium' | 'hard')[] = []) {
     h.conns[id] = c;
     await h.room.enqueue(() => h.room.join(id, id.toUpperCase(), c));
   }
+  for (const id of h.ids) await send(h, id, msg('ready', { ready: true }));
   for (const level of bots) await send(h, 'p0', msg('addBot', { level }));
 }
 const members = (h: Harness) => {

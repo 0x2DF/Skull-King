@@ -171,7 +171,10 @@ function CenterTrick({ g, trick, held }: { g: GameView; trick: Trick | null; hel
       )}
       <AnimatePresence>
         {trick?.plays.map((p, i) => (
-          <div className="trick-card" key={`${g.round}-${trick.leader}-${i}`}>
+          <div
+            className={`trick-card ${winIdx === i ? 'leading' : ''}`}
+            key={`${g.round}-${trick.leader}-${i}`}
+          >
             <CardView
               card={p.card}
               {...(p.as && { as: p.as })}

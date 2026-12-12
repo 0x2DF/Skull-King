@@ -123,8 +123,16 @@ describe('Lobby', () => {
     useStore.setState({ view: room() });
     render(<Lobby />);
     const start = screen.getByText('Start game') as HTMLButtonElement;
-    expect(start.disabled).toBe(false);
-    fireEvent.click(start);
+    expect(start.disabled).toBe(true);
+    expect(screen.getByText(/Waiting for Bob, Cy to be ready/)).toBeTruthy();
+    cleanup();
+    useStore.setState({
+      view: room({ members: room().members.map((m) => ({ ...m, ready: true })) }),
+    });
+    render(<Lobby />);
+    const go = screen.getByText('Start game') as HTMLButtonElement;
+    expect(go.disabled).toBe(false);
+    fireEvent.click(go);
     expect(sent[0]).toEqual(['start', {}]);
     fireEvent.click(screen.getByRole('button', { name: 'Kick Bob' }));
     expect(sent[1]).toEqual(['kick', { playerId: 'b' }]);

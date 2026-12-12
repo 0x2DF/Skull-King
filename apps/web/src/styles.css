@@ -1602,10 +1602,14 @@ button.card.dimmed {
   border-radius: 4px;
   box-shadow: 0 1px 4px rgba(0, 0, 0, 0.45);
 }
-/* Several cards for one entry fan over each other inside the same column. */
-.rules dt img + img {
-  margin-left: -31px;
-  translate: 5px 0;
+/* Several cards for one entry get a row of their own, so each can be tapped. */
+.rules dl > div:has(.card-peek + .card-peek) {
+  grid-template-columns: minmax(0, 1fr);
+}
+.rules dt:has(.card-peek + .card-peek) {
+  justify-content: flex-start;
+  flex-wrap: wrap;
+  gap: 6px;
 }
 .rules dd {
   margin: 0;
@@ -2004,4 +2008,55 @@ table.scores tr.miss td:nth-child(7) {
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
+}
+
+/* ---- The card winning the trick glows a cool red. ---- */
+.trick-card.leading {
+  z-index: 1;
+}
+.trick-card:not(.leading) .card img {
+  filter: brightness(0.85);
+}
+.trick .card.highlight img {
+  outline: 3px solid #ff2d55;
+  box-shadow:
+    0 0 26px #ff2d55,
+    0 0 60px rgba(40, 90, 255, 0.35);
+  animation: lead-pulse 1.6s ease-in-out infinite;
+}
+@keyframes lead-pulse {
+  50% {
+    box-shadow:
+      0 0 40px #ff2d55,
+      0 0 80px rgba(40, 90, 255, 0.5);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .trick .card.highlight img {
+    animation: none;
+  }
+}
+
+/* Rules: card pictures are buttons that show the card large. */
+.card-peek {
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: zoom-in;
+}
+.card-preview {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: grid;
+  place-items: center;
+  background: rgba(0, 0, 0, 0.45);
+  cursor: zoom-out;
+}
+.card-preview img {
+  /* As wide as fits both ways; the box then hugs the picture. */
+  width: min(90vw, 56vh, 390px);
+  height: auto;
+  border-radius: 12px;
+  box-shadow: 0 10px 40px rgba(0, 0, 0, 0.8);
 }

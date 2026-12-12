@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { createContext, useContext, useEffect, useRef, useState } from 'react';
 import type { GameConfig } from '@skull-king/engine';
 import { artUrl } from '../cards.ts';
 import { useStore } from '../state/store.ts';
@@ -88,14 +88,28 @@ const PIRATES = [
   ['Harry the Giant', 3, 'Raise or lower your bid by 1, or keep it.'],
 ] as const;
 
+/** Shows a card large, until it is clicked away. */
+const PreviewContext = createContext<(id: number) => void>(() => {});
+
 /** Card pictures standing in for a name, which stays as the alt text and tooltip. */
-const CardIcons = ({ name, art }: { name: string; art: readonly number[] }) => (
-  <dt title={name}>
-    {art.map((id, i) => (
-      <img key={id} src={artUrl(id)} alt={i === 0 ? name : ''} />
-    ))}
-  </dt>
-);
+const CardIcons = ({ name, art }: { name: string; art: readonly number[] }) => {
+  const preview = useContext(PreviewContext);
+  return (
+    <dt title={name}>
+      {art.map((id, i) => (
+        <button
+          key={id}
+          type="button"
+          className="card-peek"
+          aria-label={`Show ${name} larger`}
+          onClick={() => preview(id)}
+        >
+          <img src={artUrl(id)} alt={i === 0 ? name : ''} />
+        </button>
+      ))}
+    </dt>
+  );
+};
 
 /** `option` names the room setting that adds the card; cards without one are always in. */
 const SPECIALS: {
@@ -157,61 +171,80 @@ const OffTag = () => <em className="off-tag">not in this game</em>;
 
 export function Rules() {
   const config = useStore((s) => s.view?.game?.config ?? s.view?.config);
+  const [shown, setShown] = useState<number | null>(null);
+  useEffect(() => {
+    if (shown === null) return;
+    const close = (e: KeyboardEvent) => e.key === 'Escape' && setShown(null);
+    window.addEventListener('keydown', close);
+    return () => window.removeEventListener('keydown', close);
+  }, [shown]);
   return (
-    <div className="rules">
-      <details>
-        <summary>General</summary>
-        <h4>Each round</h4>
-        <p>
-          Everyone bids how many tricks they will win, then you play tricks. Follow the led suit if
-          you can; special cards can always be played.
-        </p>
-        <h4>Winning a trick</h4>
-        <p>
-          Jolly Roger (black) beats other suits; otherwise the highest card of the led suit wins.
-          Pirates beat numbers, the Skull King beats pirates, mermaids beat numbers and the Skull
-          King. If all three appear, the first mermaid wins.
-        </p>
-        <h4>Scoring</h4>
-        <p>
-          Bid hit exactly: +20 per trick. Miss: −10 per trick off. Bid 0: +10 per card dealt if you
-          win nothing, −10 per card dealt if you win a trick. Bonuses only count when you hit your
-          bid.
-        </p>
-      </details>
-      <details>
-        <summary>Pirate skills {!config?.pirateAbilities && <OffTag />}</summary>
-        <p>
-          Win a trick with a named pirate to use its skill. Skills do not trigger on the last trick
-          of a round.
-        </p>
-        <dl className={config?.pirateAbilities ? '' : 'off'}>
-          {PIRATES.map(([name, art, skill]) => (
-            <div key={name}>
-              <CardIcons name={name} art={[art]} />
-              <dd>{skill}</dd>
-            </div>
-          ))}
-        </dl>
-      </details>
-      <details>
-        <summary>Special card effects</summary>
-        <dl>
-          {SPECIALS.map(({ name, art, option, effect }) => {
-            const off = option !== undefined && !config?.cards[option];
-            return (
-              <div key={name} className={off ? 'off' : ''}>
-                <CardIcons name={name} art={art} />
-                <dd>
-                  {effect} {off && <OffTag />}
-                </dd>
+    <PreviewContext.Provider value={setShown}>
+      <div className="rules">
+        {shown !== null && (
+          <div
+            className="card-preview"
+            role="dialog"
+            aria-label="Card preview"
+            onClick={() => setShown(null)}
+          >
+            <img src={artUrl(shown)} alt="" />
+          </div>
+        )}
+        <details>
+          <summary>General</summary>
+          <h4>Each round</h4>
+          <p>
+            Everyone bids how many tricks they will win, then you play tricks. Follow the led suit
+            if you can; special cards can always be played.
+          </p>
+          <h4>Winning a trick</h4>
+          <p>
+            Jolly Roger (black) beats other suits; otherwise the highest card of the led suit wins.
+            Pirates beat numbers, the Skull King beats pirates, mermaids beat numbers and the Skull
+            King. If all three appear, the first mermaid wins.
+          </p>
+          <h4>Scoring</h4>
+          <p>
+            Bid hit exactly: +20 per trick. Miss: −10 per trick off. Bid 0: +10 per card dealt if
+            you win nothing, −10 per card dealt if you win a trick. Bonuses only count when you hit
+            your bid.
+          </p>
+        </details>
+        <details>
+          <summary>Pirate skills {!config?.pirateAbilities && <OffTag />}</summary>
+          <p>
+            Win a trick with a named pirate to use its skill. Skills do not trigger on the last
+            trick of a round.
+          </p>
+          <dl className={config?.pirateAbilities ? '' : 'off'}>
+            {PIRATES.map(([name, art, skill]) => (
+              <div key={name}>
+                <CardIcons name={name} art={[art]} />
+                <dd>{skill}</dd>
               </div>
-            );
-          })}
-        </dl>
-        <p>If both the Kraken and the White Whale are played, the second one decides.</p>
-      </details>
-    </div>
+            ))}
+          </dl>
+        </details>
+        <details>
+          <summary>Special card effects</summary>
+          <dl>
+            {SPECIALS.map(({ name, art, option, effect }) => {
+              const off = option !== undefined && !config?.cards[option];
+              return (
+                <div key={name} className={off ? 'off' : ''}>
+                  <CardIcons name={name} art={art} />
+                  <dd>
+                    {effect} {off && <OffTag />}
+                  </dd>
+                </div>
+              );
+            })}
+          </dl>
+          <p>If both the Kraken and the White Whale are played, the second one decides.</p>
+        </details>
+      </div>
+    </PreviewContext.Provider>
   );
 }
 
