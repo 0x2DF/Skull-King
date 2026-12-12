@@ -88,8 +88,8 @@ const PIRATES = [
   ['Harry the Giant', 3, 'Raise or lower your bid by 1, or keep it.'],
 ] as const;
 
-/** The card shown large: on hover or focus, or kept up by a click until clicked away. */
-const PreviewContext = createContext<(id: number | null, pin?: boolean) => void>(() => {});
+/** Shows a card large, until it is clicked away. */
+const PreviewContext = createContext<(id: number) => void>(() => {});
 
 /** Card pictures standing in for a name, which stays as the alt text and tooltip. */
 const CardIcons = ({ name, art }: { name: string; art: readonly number[] }) => {
@@ -102,11 +102,7 @@ const CardIcons = ({ name, art }: { name: string; art: readonly number[] }) => {
           type="button"
           className="card-peek"
           aria-label={`Show ${name} larger`}
-          onMouseEnter={() => preview(id)}
-          onMouseLeave={() => preview(null)}
-          onFocus={() => preview(id)}
-          onBlur={() => preview(null)}
-          onClick={() => preview(id, true)}
+          onClick={() => preview(id)}
         >
           <img src={artUrl(id)} alt={i === 0 ? name : ''} />
         </button>
@@ -175,28 +171,22 @@ const OffTag = () => <em className="off-tag">not in this game</em>;
 
 export function Rules() {
   const config = useStore((s) => s.view?.game?.config ?? s.view?.config);
-  const [hover, setHover] = useState<number | null>(null);
-  const [pinned, setPinned] = useState<number | null>(null);
-  const shown = pinned ?? hover;
-  const preview = (id: number | null, pin = false) => {
-    if (pin) setPinned((p) => (p === id ? null : id));
-    else setHover(id);
-  };
+  const [shown, setShown] = useState<number | null>(null);
   useEffect(() => {
-    if (pinned === null) return;
-    const close = (e: KeyboardEvent) => e.key === 'Escape' && setPinned(null);
+    if (shown === null) return;
+    const close = (e: KeyboardEvent) => e.key === 'Escape' && setShown(null);
     window.addEventListener('keydown', close);
     return () => window.removeEventListener('keydown', close);
-  }, [pinned]);
+  }, [shown]);
   return (
-    <PreviewContext.Provider value={preview}>
+    <PreviewContext.Provider value={setShown}>
       <div className="rules">
         {shown !== null && (
           <div
             className="card-preview"
             role="dialog"
             aria-label="Card preview"
-            onClick={() => setPinned(null)}
+            onClick={() => setShown(null)}
           >
             <img src={artUrl(shown)} alt="" />
           </div>

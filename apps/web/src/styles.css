@@ -1602,10 +1602,14 @@ button.card.dimmed {
   border-radius: 4px;
   box-shadow: 0 1px 4px rgba(0, 0, 0, 0.45);
 }
-/* Several cards for one entry fan over each other inside the same column. */
-.rules dt img + img {
-  margin-left: -31px;
-  translate: 5px 0;
+/* Several cards for one entry get a row of their own, so each can be tapped. */
+.rules dl > div:has(.card-peek + .card-peek) {
+  grid-template-columns: minmax(0, 1fr);
+}
+.rules dt:has(.card-peek + .card-peek) {
+  justify-content: flex-start;
+  flex-wrap: wrap;
+  gap: 6px;
 }
 .rules dd {
   margin: 0;
@@ -2050,9 +2054,9 @@ table.scores tr.miss td:nth-child(7) {
   cursor: zoom-out;
 }
 .card-preview img {
-  height: min(80vh, 560px);
-  max-width: 90vw;
-  object-fit: contain;
+  /* As wide as fits both ways; the box then hugs the picture. */
+  width: min(90vw, 56vh, 390px);
+  height: auto;
   border-radius: 12px;
   box-shadow: 0 10px 40px rgba(0, 0, 0, 0.8);
 }
