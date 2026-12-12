@@ -13,8 +13,6 @@ import { Portrait } from './Portrait.tsx';
 import { RoundSummary } from './RoundSummary.tsx';
 import { SidePanel } from './SidePanel.tsx';
 import { SoundToggle } from './SoundToggle.tsx';
-import { LeadThemePicker } from './LeadThemePicker.tsx';
-import { useLeadTheme } from '../leadTheme.ts';
 
 /** The seat that leads the round's first trick: the one to the dealer's left. */
 const starterOf = (g: GameView) => (g.dealer + 1) % g.seats.length;
@@ -159,25 +157,12 @@ function RoundStarter({ g }: { g: GameView }) {
   );
 }
 
-/** A crown, and motes of light, on the card that is winning the trick so far. */
-function LeaderMark() {
-  return (
-    <span className="leader-mark" aria-hidden="true">
-      <span className="crown-badge">👑</span>
-      {Array.from({ length: 12 }, (_, i) => (
-        <i key={i} style={{ '--i': i } as React.CSSProperties} />
-      ))}
-    </span>
-  );
-}
-
 function CenterTrick({ g, trick, held }: { g: GameView; trick: Trick | null; held: boolean }) {
   const n = g.seats.length;
   const me = g.viewer === 'spectator' ? 0 : g.viewer;
   const winIdx = trick && trick.plays.length ? resolveTrick(trick.plays) : null;
-  const theme = useLeadTheme();
   return (
-    <div className={`trick ${n >= 6 ? 'crowd' : ''}`} data-lead={theme} aria-live="polite">
+    <div className={`trick ${n >= 6 ? 'crowd' : ''}`} aria-live="polite">
       {!trick?.plays.length && (g.phase.t === 'bidding' || g.phase.t === 'playing') && (
         <div className="trick-empty">
           {g.tricks.length <= 1 && <RoundStarter g={g} />}
@@ -190,7 +175,6 @@ function CenterTrick({ g, trick, held }: { g: GameView; trick: Trick | null; hel
             className={`trick-card ${winIdx === i ? 'leading' : ''}`}
             key={`${g.round}-${trick.leader}-${i}`}
           >
-            {winIdx === i && <LeaderMark />}
             <CardView
               card={p.card}
               {...(p.as && { as: p.as })}
@@ -330,7 +314,6 @@ export function Table() {
         <span className="row topbar-end">
           <span className="room-tag">Room {view.code}</span>
           <AbandonShip code={view.code} />
-          <LeadThemePicker />
           <SoundToggle />
         </span>
       </header>
