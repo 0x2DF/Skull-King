@@ -2,6 +2,7 @@ package io.github.skullking.join
 
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.media.AudioManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -61,6 +62,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
         fitSystemBars(findViewById(R.id.root))
+        volumeControlStream = AudioManager.STREAM_MUSIC
 
         recent = RecentHosts(this)
         found = findViewById(R.id.found)
@@ -92,6 +94,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
+        MenuMusic.enter(this)
         showFound(emptyList())
         foundStatus.setText(R.string.searching)
         showRecent()
@@ -132,6 +135,7 @@ class MainActivity : ComponentActivity() {
     override fun onStop() {
         foundStatus.removeCallbacks(giveUp)
         discovery.stop()
+        MenuMusic.leave()
         super.onStop()
     }
 

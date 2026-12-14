@@ -81,6 +81,7 @@ describe('serving the web app', () => {
     writeFileSync(join(root, 'index.html'), '<!doctype html><title>SK</title>');
     writeFileSync(join(root, 'assets', 'index-abc123.js'), 'console.log(1)');
     writeFileSync(join(root, 'cards', '1.webp'), 'webp');
+    writeFileSync(join(root, 'cards', 'song.mp3'), '0123456789');
     writeFileSync(join(tmpdir(), 'sk-secret.txt'), 'secret');
   });
   afterAll(() => {
@@ -113,6 +114,23 @@ describe('serving the web app', () => {
     const res = await get('/cards/1.webp');
     expect(res.headers['content-type']).toBe('image/webp');
     expect(res.headers['cache-control']).toBe('no-cache');
+  });
+
+  it('answers range requests for audio, which Safari needs', async () => {
+    server = buildServer({ secureCookies: false, webRoot: root });
+    const ask = (range?: string) =>
+      server.app.inject({ url: '/cards/song.mp3', headers: range ? { range } : {} });
+    const whole = await ask();
+    expect(whole.statusCode).toBe(200);
+    expect(whole.headers['accept-ranges']).toBe('bytes');
+    expect(whole.body).toBe('0123456789');
+    const part = await ask('bytes=2-4');
+    expect(part.statusCode).toBe(206);
+    expect(part.headers['content-range']).toBe('bytes 2-4/10');
+    expect(part.body).toBe('234');
+    expect((await ask('bytes=8-')).body).toBe('89');
+    expect((await ask('bytes=-3')).body).toBe('789');
+    expect((await ask('bytes=20-')).statusCode).toBe(416);
   });
 
   it('falls back to index.html for unknown paths', async () => {

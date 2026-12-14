@@ -7,6 +7,7 @@ import { Lobby } from './components/Lobby.tsx';
 import { Table } from './components/Table.tsx';
 import { Toasts } from './components/Toasts.tsx';
 import { useReplayId } from './hooks.ts';
+import { setScene } from './music.ts';
 import { useStore } from './state/store.ts';
 
 export function App() {
@@ -25,6 +26,9 @@ export function App() {
     if (view && !replayId && location.hash !== `#${view.code}`)
       history.replaceState(null, '', `#${view.code}`);
   }, [view?.code, replayId]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const music = replayId ? null : !view || view.status === 'lobby' ? 'menu' : 'game';
+  useEffect(() => setScene(music), [music]);
 
   if (replayId) return <Replay key={replayId} id={replayId} onClose={closeReplay} />;
 

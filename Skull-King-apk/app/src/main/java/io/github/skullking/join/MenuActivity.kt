@@ -1,6 +1,7 @@
 package io.github.skullking.join
 
 import android.content.Intent
+import android.media.AudioManager
 import android.os.Bundle
 import android.view.View
 import android.widget.Button
@@ -28,5 +29,16 @@ class MenuActivity : ComponentActivity() {
         findViewById<Button>(R.id.lan).setOnClickListener {
             startActivity(Intent(this, MainActivity::class.java))
         }
+        volumeControlStream = AudioManager.STREAM_MUSIC
+    }
+
+    override fun onStart() {
+        super.onStart()
+        MenuMusic.enter(this)
+    }
+
+    override fun onStop() {
+        MenuMusic.leave()
+        super.onStop()
     }
 }
