@@ -13,6 +13,7 @@ export function App() {
   const connect = useStore((s) => s.connect);
   const status = useStore((s) => s.status);
   const view = useStore((s) => s.view);
+  const solo = useStore((s) => s.solo);
   const [replayId, closeReplay] = useReplayId();
   // A replay needs no socket, and a second one would take over a game open in another tab.
   useEffect(() => {
@@ -28,7 +29,8 @@ export function App() {
   if (replayId) return <Replay key={replayId} id={replayId} onClose={closeReplay} />;
 
   let screen;
-  if (!view) screen = <Home />;
+  // Alone there is no home screen: the next lobby is already on its way.
+  if (!view) screen = solo ? null : <Home />;
   else if (view.status === 'lobby') screen = <Lobby />;
   else if (view.status === 'finished' && view.game?.phase.t === 'gameOver') screen = <Final />;
   else screen = <Table />;

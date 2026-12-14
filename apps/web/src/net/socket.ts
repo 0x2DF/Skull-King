@@ -8,12 +8,20 @@ export interface SocketHandlers {
   onStatus(status: ConnectionStatus): void;
 }
 
+/** What the store needs from a connection to a game. */
+export interface Transport {
+  readonly playerId: string | null;
+  start(): void;
+  stop(): void;
+  send<T extends ClientMessageType>(type: T, payload: ClientPayload<T>): boolean;
+}
+
 /**
  * WebSocket with automatic reconnect. The session lives in an HttpOnly cookie, so the page
  * never sees a token: we ask /api/session for one (which sets the cookie) and then connect.
  * After a reconnect the server sends a fresh snapshot, so nothing else has to be replayed.
  */
-export class GameSocket {
+export class GameSocket implements Transport {
   private ws: WebSocket | null = null;
   private attempt = 0;
   private stopped = false;

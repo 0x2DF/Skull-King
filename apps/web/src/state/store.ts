@@ -6,7 +6,12 @@ import type {
   RoomView,
   ServerMessage,
 } from '@skull-king/protocol';
-import { GameSocket, type ConnectionStatus } from '../net/socket.ts';
+import {
+  GameSocket,
+  type ConnectionStatus,
+  type SocketHandlers,
+  type Transport,
+} from '../net/socket.ts';
 import { cueFor, playCue } from '../sound.ts';
 import { applyEvent } from './events.ts';
 import { describeEvent } from './log.ts';
@@ -39,7 +44,9 @@ interface State {
   toasts: Toast[];
   /** serverTime - clientTime, from pings. */
   skew: number;
-  connect(): void;
+  /** Playing alone inside the Android app, with no server. */
+  solo: boolean;
+  connect(open?: (handlers: SocketHandlers) => Transport): void;
   send<T extends ClientMessageType>(type: T, payload: ClientPayload<T>): void;
   /** Bid and show it at once; a rejection triggers a resync that corrects the screen. */
   placeBid(n: number): void;
@@ -50,7 +57,7 @@ interface State {
 }
 
 let nextId = 1;
-let socket: GameSocket | null = null;
+let socket: Transport | null = null;
 let pingTimer: ReturnType<typeof setInterval> | undefined;
 
 export const useStore = create<State>((set, get) => ({
@@ -63,10 +70,11 @@ export const useStore = create<State>((set, get) => ({
   chat: [],
   toasts: [],
   skew: 0,
+  solo: false,
 
-  connect() {
+  connect(open = (handlers) => new GameSocket(handlers)) {
     if (socket) return;
-    socket = new GameSocket({
+    socket = open({
       onMessage: (m) => get().handle(m),
       onStatus: (status) => {
         set({ status, playerId: socket?.playerId ?? null });

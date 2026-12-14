@@ -4,6 +4,25 @@ export function seatPosition(rel: number, n: number): { x: number; y: number } {
   return { x: 50 + 40 * Math.cos(theta), y: 50 + 36 * Math.sin(theta) };
 }
 
+/**
+ * Narrow screens (phones) swap the ring for rows: players across the top, the trick below. Keep in
+ * step with the media query in styles.css.
+ */
+export const NARROW = '(max-width: 560px)';
+
+/** Columns for the players across the top of a phone: one row up to four, then two. */
+export const seatColumns = (n: number): number => (n <= 4 ? n : Math.ceil(n / 2));
+
+/** The grid the played cards fill on a phone, chosen so they are as big as they can be. */
+export const trickGrid = (n: number): { cols: number; rows: number } =>
+  n <= 3 ? { cols: n, rows: 1 } : { cols: Math.ceil(n / 2), rows: 2 };
+
+/** Where a card flies in from on a phone: up towards its player's column. */
+export function flyFromTop(rel: number, n: number): { x: number; y: number } {
+  const cols = seatColumns(n);
+  return { x: ((rel % cols) - (cols - 1) / 2) * 80, y: -160 };
+}
+
 /** Pixel offset from the middle of the table towards a seat, for card fly-in animations. */
 export function flyFrom(rel: number, n: number, radius = 120): { x: number; y: number } {
   const p = seatPosition(rel, n);

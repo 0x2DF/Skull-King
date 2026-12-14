@@ -976,6 +976,10 @@ input[type='range'] {
     inset 0 0 50px rgba(0, 0, 0, 0.55);
 }
 
+.seats,
+.trick-area {
+  display: contents;
+}
 .seat {
   position: absolute;
   /* Clamped so a badge never hangs off a narrow table. */
@@ -1904,16 +1908,41 @@ table.scores tr.miss td:nth-child(7) {
     padding: 0;
     font-size: 0.7rem;
   }
+  /* No ring on a phone: the players line up across the top and the trick takes the rest. */
   .oval {
+    display: flex;
+    flex-direction: column;
+    container-type: normal;
     width: calc(100% - 8px);
-    min-height: 330px;
-    margin: 26px 0 16px;
-    border-width: 7px;
+    min-height: 300px;
+    margin: 4px 0 6px;
+    border-width: 5px;
+    border-radius: 18px;
+  }
+  .seats {
+    display: grid;
+    grid-template-columns: repeat(var(--seat-cols), minmax(0, 1fr));
+    gap: 20px 4px;
+    padding: 20px 4px 0;
+  }
+  .trick-area {
+    display: grid;
+    flex: 1;
+    min-height: 150px;
+    /* Lets the cards size themselves from the room left under the players. */
+    container-type: size;
   }
   .seat {
-    --half: 40px;
+    position: relative;
+    left: auto;
+    top: auto;
+    transform: none;
+    order: var(--rel);
+    justify-self: center;
+    align-content: start;
     min-width: 0;
-    width: 80px;
+    width: 100%;
+    max-width: 96px;
     padding: 2px 3px 4px;
     font-size: 0.68rem;
     border-radius: 10px;
@@ -1939,14 +1968,25 @@ table.scores tr.miss td:nth-child(7) {
   .seat-name .chip.bot {
     display: none;
   }
-  /* Inside the ring of seats: up to two rows of four. */
-  .trick {
-    inset: 30% 23%;
-    gap: 2px 3px;
+  /*
+   * A grid sized for the whole table, so cards keep one size as they come down: as wide as the
+   * columns allow, unless the rows (each with a name under the card) run out of height first.
+   */
+  .trick-area .trick {
+    --gap: 8px;
+    --w: min(
+      (100cqw - (var(--cols) + 1) * var(--gap)) / var(--cols),
+      ((100cqh - (var(--rows) + 1) * var(--gap)) / var(--rows) - 20px) * 300 / 430,
+      150px
+    );
+    position: relative;
+    inset: auto;
+    justify-self: center;
+    width: calc(var(--cols) * var(--w) + (var(--cols) - 1) * var(--gap));
+    gap: var(--gap);
   }
-  .trick .card,
-  .trick.crowd .card {
-    width: 40px;
+  .trick-area .trick .card {
+    width: var(--w);
   }
   .trick-empty {
     font-size: 1rem;
@@ -1969,15 +2009,15 @@ table.scores tr.miss td:nth-child(7) {
     font-size: 0.6rem;
   }
   .trick-winner {
-    top: -18px;
+    top: 2px;
     font-size: 0.75rem;
   }
   .trick .suit-badge {
     font-size: 0.55rem;
     padding: 0 2px;
   }
-  .trick-name {
-    max-width: 40px;
+  .trick-area .trick .trick-name {
+    max-width: var(--w);
     overflow: hidden;
     white-space: nowrap;
     text-overflow: ellipsis;

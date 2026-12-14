@@ -126,6 +126,7 @@ export function ScoreChart({
 export function Final() {
   const view = useStore((s) => s.view);
   const leave = useStore((s) => s.leave);
+  const solo = useStore((s) => s.solo);
   const g = view?.game;
   if (!view || !g) return null;
   const avatars = g.seats.map((s) => view.members.find((m) => m.id === s.id)?.avatar);
@@ -153,13 +154,13 @@ export function Final() {
       <ScoreChart g={g} avatars={avatars} />
       <Stats seats={g.seats} history={g.history} />
       <div className="row">
-        {view.replayId && (
+        {view.replayId && !solo && (
           <a className="btn" href={`#replay=${view.replayId}`}>
             Watch the replay
           </a>
         )}
         <button className="btn primary" onClick={leave}>
-          Back to home
+          {solo ? 'New game' : 'Back to home'}
         </button>
       </div>
     </main>

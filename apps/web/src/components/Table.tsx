@@ -1,8 +1,8 @@
 import { AnimatePresence } from 'framer-motion';
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
 import { resolveTrick, type GameView, type Trick } from '@skull-king/engine';
-import { flyFrom, seatPosition } from '../layout.ts';
-import { useGameKeys, useServerNow, useTrickDisplay } from '../hooks.ts';
+import { NARROW, flyFrom, flyFromTop, seatColumns, seatPosition, trickGrid } from '../layout.ts';
+import { useGameKeys, useMediaQuery, useServerNow, useTrickDisplay } from '../hooks.ts';
 import { useStore } from '../state/store.ts';
 import { CardView } from './CardView.tsx';
 import { AbilityPanel } from './Ability.tsx';
@@ -62,7 +62,7 @@ function SeatBadge({ g, seat, rel, leads }: SeatProps) {
   return (
     <div
       className={`seat ${active ? 'active' : ''} ${me ? 'me' : ''}`}
-      style={{ '--x': `${pos.x}%`, '--y': `${pos.y}%` } as CSSProperties}
+      style={{ '--x': `${pos.x}%`, '--y': `${pos.y}%`, '--rel': rel } as CSSProperties}
       role="group"
       aria-label={`${g.seats[seat]?.name}${me ? ' (you)' : ''}`}
     >
@@ -161,6 +161,7 @@ function CenterTrick({ g, trick, held }: { g: GameView; trick: Trick | null; hel
   const n = g.seats.length;
   const me = g.viewer === 'spectator' ? 0 : g.viewer;
   const winIdx = trick && trick.plays.length ? resolveTrick(trick.plays) : null;
+  const fly = useMediaQuery(NARROW) ? flyFromTop : flyFrom;
   return (
     <div className={`trick ${n >= 6 ? 'crowd' : ''}`} aria-live="polite">
       {!trick?.plays.length && (g.phase.t === 'bidding' || g.phase.t === 'playing') && (
@@ -179,7 +180,7 @@ function CenterTrick({ g, trick, held }: { g: GameView; trick: Trick | null; hel
               card={p.card}
               {...(p.as && { as: p.as })}
               highlight={winIdx === i}
-              from={flyFrom((p.seat - me + n) % n, n)}
+              from={fly((p.seat - me + n) % n, n)}
             />
             <span className="trick-name">{g.seats[p.seat]?.name}</span>
           </div>
@@ -244,6 +245,7 @@ function BidPicker({ g }: { g: GameView }) {
 /** Walk away mid-game. The server keeps the seat and plays it, so ask before leaving. */
 function AbandonShip({ code }: { code: string }) {
   const leave = useStore((s) => s.leave);
+  const solo = useStore((s) => s.solo);
   const [asking, setAsking] = useState(false);
   return (
     <>
@@ -260,8 +262,9 @@ function AbandonShip({ code }: { code: string }) {
         <Modal label="Abandon ship?" onClose={() => setAsking(false)}>
           <h3>Abandon ship?</h3>
           <p className="muted">
-            Your turns will be played for you. While the game is running you can come back with room
-            code {code}.
+            {solo
+              ? 'This game will be lost and you go back to an empty lobby.'
+              : `Your turns will be played for you. While the game is running you can come back with room code ${code}.`}
           </p>
           <div className="row">
             <button className="btn" onClick={leave}>
@@ -279,11 +282,14 @@ function AbandonShip({ code }: { code: string }) {
 
 export function Table() {
   const view = useStore((s) => s.view);
+  const solo = useStore((s) => s.solo);
   const g = view?.game;
   const { trick, held } = useTrickDisplay(g?.tricks ?? [], g?.round ?? 0);
   if (!view || !g) return null;
   const n = g.seats.length;
   const me = g.viewer === 'spectator' ? 0 : g.viewer;
+  const grid = trickGrid(n);
+  const layout = { '--seat-cols': seatColumns(n), '--cols': grid.cols, '--rows': grid.rows };
   const myTurn = g.phase.t === 'playing' && g.phase.turn === g.viewer;
   // Follows the trick being shown, so the flag moves on only when the cards are cleared.
   const lead = (trick ?? g.tricks[g.tricks.length - 1])?.leader ?? starterOf(g);
@@ -312,7 +318,7 @@ export function Table() {
           </ol>
         </div>
         <span className="row topbar-end">
-          <span className="room-tag">Room {view.code}</span>
+          {!solo && <span className="room-tag">Room {view.code}</span>}
           <AbandonShip code={view.code} />
           <SoundToggle />
         </span>
@@ -324,17 +330,22 @@ export function Table() {
       )}
       <div className="main">
         <section className="felt" aria-label="Table">
-          <div className="oval">
-            {g.seats.map((_, seat) => (
-              <SeatBadge
-                key={seat}
-                g={g}
-                seat={seat}
-                rel={(seat - me + n) % n}
-                leads={seat === lead}
-              />
-            ))}
-            <CenterTrick g={g} trick={trick} held={held} />
+          <div className="oval" style={layout as CSSProperties}>
+            {/* Both wrappers only take shape on a phone; on wider screens they are not there. */}
+            <div className="seats">
+              {g.seats.map((_, seat) => (
+                <SeatBadge
+                  key={seat}
+                  g={g}
+                  seat={seat}
+                  rel={(seat - me + n) % n}
+                  leads={seat === lead}
+                />
+              ))}
+            </div>
+            <div className="trick-area">
+              <CenterTrick g={g} trick={trick} held={held} />
+            </div>
           </div>
           <div className={`dock ${myTurn ? 'mine' : ''}`}>
             <p className={`status ${myTurn ? 'mine' : ''}`} role="status">

@@ -1,6 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Skull King</string>
+    <string name="single_player">Single player</string>
+    <string name="lan_game">LAN game</string>
+    <string name="leave_body_solo">This game against the bots will be lost.</string>
     <string name="title">Join a game</string>
     <string name="subtitle">Connect to the same Wi-Fi as the PC running <b>pnpm lan</b>.</string>
     <string name="on_network">On this network</string>

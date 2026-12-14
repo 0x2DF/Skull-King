@@ -377,6 +377,7 @@ export function Lobby() {
   const view = useStore((s) => s.view);
   const send = useStore((s) => s.send);
   const leave = useStore((s) => s.leave);
+  const solo = useStore((s) => s.solo);
   const [picking, setPicking] = useState(false);
   if (!view) return null;
   const host = view.hostId === view.you.id;
@@ -391,13 +392,14 @@ export function Lobby() {
   return (
     <main className="lobby">
       <div className="row between">
-        <RoomCode code={view.code} />
+        {solo ? <h2>Single player</h2> : <RoomCode code={view.code} />}
         <span className="row">
           <button
             className="btn leave-btn"
             aria-label="Leave"
-            title="Leave the room"
-            onClick={leave}
+            title={solo ? 'Back to the menu' : 'Leave the room'}
+            // The app watches for this address and closes the game screen.
+            onClick={solo ? () => location.assign('skullking://menu') : leave}
           >
             <Icon name="door" />
           </button>
