@@ -272,6 +272,10 @@ Property tests (fast-check) play random games with every card enabled and assert
 
 `pnpm --filter @skull-king/assets build` regenerates `apps/web/public/cards` (small WebP) from the reference project's scans. `pnpm --filter @skull-king/assets banners` rebuilds the README banners, the home logo and the tab icon from those scans and the box cover in `docs/art`.
 
+### Music
+
+The repository ships no music. With your own FLACs in `audio/` and ffmpeg on the PATH, `pnpm --filter @skull-king/assets audio` compresses them into `apps/web/public/audio`, which the web and Android builds then include. The intro loops in the menus and the other tracks are shuffled into a queue during a game. The sound button mutes both music and effects.
+
 <p align="right"><a href="#readme-top">back to top ↑</a></p>
 
 ## 📄 License and credits

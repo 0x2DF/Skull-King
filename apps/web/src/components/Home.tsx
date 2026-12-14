@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { MAX_NAME_LENGTH } from '@skull-king/protocol';
 import { useStore } from '../state/store.ts';
+import { SoundToggle } from './SoundToggle.tsx';
 
 const CODE_LENGTH = 5;
 /** What a typed or pasted code can hold: pasting " abc de " still fills the tiles. */
@@ -87,6 +88,7 @@ export function Home() {
           Join
         </button>
       </form>
+      <SoundToggle />
     </main>
   );
 }

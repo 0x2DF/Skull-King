@@ -218,6 +218,10 @@ a.btn {
   width: 100%;
   min-height: 46px;
 }
+.home > .btn.ghost {
+  width: auto;
+  justify-self: center;
+}
 .name-field {
   width: 100%;
   min-width: 0;

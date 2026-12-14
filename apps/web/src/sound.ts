@@ -52,8 +52,14 @@ const NOTES: Record<Cue, [number, number, number][]> = {
 
 const KEY = 'sk:sound';
 export const soundOn = (): boolean => globalThis.localStorage?.getItem(KEY) !== 'off';
-export const setSoundOn = (on: boolean): void =>
+const listeners = new Set<() => void>();
+export const onSoundChange = (fn: () => void): void => void listeners.add(fn);
+export function setSoundOn(on: boolean): void {
   globalThis.localStorage?.setItem(KEY, on ? 'on' : 'off');
+  // The Android app's own menu plays music too, and can't read this page's storage.
+  (globalThis as { skullKingApp?: { setSound(on: boolean): void } }).skullKingApp?.setSound(on);
+  for (const fn of listeners) fn();
+}
 
 let audio: AudioContext | null = null;
 

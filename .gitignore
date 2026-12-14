@@ -17,3 +17,7 @@ Skull-King-apk/.idea/
 Skull-King-apk/*.iml
 Skull-King-apk/**/*.keystore
 Skull-King-apk/**/*.jks
+
+# Music: the sources and the compressed copies (pnpm --filter @skull-king/assets audio)
+/audio/
+/apps/web/public/audio/

@@ -7,7 +7,8 @@
     "build": "node src/cards.ts",
     "banners": "node src/banners.ts",
     "board": "node src/board.ts",
-    "avatars": "node src/avatars.ts"
+    "avatars": "node src/avatars.ts",
+    "audio": "node src/audio.ts"
   },
   "devDependencies": {
     "sharp": "^0.34"

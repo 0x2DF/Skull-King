@@ -9,6 +9,7 @@ import android.os.Bundle
 import android.view.View
 import android.view.WindowManager
 import android.webkit.CookieManager
+import android.webkit.JavascriptInterface
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
@@ -73,6 +74,8 @@ class GameActivity : ComponentActivity() {
             domStorageEnabled = true // name, sound setting
             mediaPlaybackRequiresUserGesture = false // card and turn sounds
         }
+        // The page's sound button also mutes the menu music (see sound.ts).
+        web.addJavascriptInterface(PageBridge(applicationContext), "skullKingApp")
         CookieManager.getInstance().setAcceptCookie(true) // the session cookie keeps your seat
         web.webViewClient = Client()
 
@@ -159,6 +162,12 @@ class GameActivity : ComponentActivity() {
             hide(WindowInsetsCompat.Type.systemBars())
             systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
         }
+    }
+
+    /** All the page can do to the app: any host's page on the LAN sees this too. */
+    private class PageBridge(private val context: Context) {
+        @JavascriptInterface
+        fun setSound(on: Boolean) = MenuMusic.setSoundOn(context, on)
     }
 
     private inner class Client : WebViewClient() {
