@@ -175,14 +175,14 @@ This builds the web app, then starts one server on port 3000 that serves the gam
 - **Some networks block devices from reaching each other** (hotels, offices, guest Wi-Fi). Use a hotspot there too.
 - Games live in memory, so stopping the server ends them. Set `DATABASE_URL` as below to keep them.
 
-**Android app (optional).** Players can also join from the app in [`Skull-King-apk`](Skull-King-apk): it lists PCs running `pnpm lan` on the network, or scans the join QR code, then plays full screen. Build it with the Android SDK (point `sdk.dir` in `Skull-King-apk/local.properties` or `ANDROID_HOME` at it) and JDK 17+:
+**Android app (optional).** The app opens on two choices: **Single player**, where the whole game runs on the phone against bots with no PC or network, and **LAN game**. For the second, players can join from the app in [`Skull-King-apk`](Skull-King-apk): it lists PCs running `pnpm lan` on the network, or scans the join QR code, then plays full screen. Build it with the Android SDK (run `pnpm install` first, since the build bundles the single-player page with Vite; point `sdk.dir` in `Skull-King-apk/local.properties` or `ANDROID_HOME` at it) and JDK 17+:
 
 ```sh
 cd Skull-King-apk
-./gradlew assembleDebug   # app/build/outputs/apk/debug/app-debug.apk
+./gradlew assemble   # debug and release, under app/build/outputs/apk/
 ```
 
-Install the APK with `adb install`, or copy it to the phone and open it (allow installs from that source). It's for private sideloading only.
+This builds `debug/app-debug.apk`, ready to install, and `release/app-release-unsigned.apk`, which Android refuses to install until you sign it. Install the debug APK with `adb install`, or copy it to the phone and open it (allow installs from that source). It's for private sideloading only.
 
 The dev setup works over the LAN too: players open `http://<pc-ip>:5173`. Set `ADVERTISE=1 ADVERTISE_PORT=5173` on the server to announce it.
 

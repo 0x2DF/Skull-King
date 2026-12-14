@@ -25,6 +25,20 @@ the app's list. Its players join by QR code or address instead.
 
 ---
 
+## Single player — 2026-12-14
+
+The app opens on a menu: **Single player** or **LAN game** (Phase 1, unchanged). This is the one
+exception to "the game UI is never bundled".
+
+- The page in `apps/web/src/solo/` runs the server's own `Room` in the WebView, so rules, bots and
+  timers match a LAN game and there is no second copy of them. `LocalGame` stands in for the socket.
+- Gradle builds it (`pnpm --filter @skull-king/web build:solo`) into the APK's assets, so building
+  the app now needs Node, pnpm and `pnpm install`. The LAN web build does not include it.
+- "New game" on the score board, or abandoning a game, gives a new empty lobby. The lobby's leave
+  button goes back to the menu.
+- The player is never marked away (that would pause a table with one human for good).
+- A game is not saved: it is lost if Android closes the app.
+
 ## Phases
 
 ### Phase 1: Join app (`Skull-King-apk/app/`) — done, played on a phone

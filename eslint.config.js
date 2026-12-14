@@ -2,7 +2,15 @@ import reactHooks from 'eslint-plugin-react-hooks';
 import tseslint from 'typescript-eslint';
 
 export default tseslint.config(
-  { ignores: ['**/dist/**', '**/coverage/**', 'node_modules/**'] },
+  {
+    ignores: [
+      '**/dist/**',
+      '**/dist-solo/**',
+      'Skull-King-apk/**/build/**',
+      '**/coverage/**',
+      'node_modules/**',
+    ],
+  },
   ...tseslint.configs.recommended,
   {
     files: ['apps/web/**/*.{ts,tsx}'],

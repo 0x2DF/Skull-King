@@ -6,6 +6,8 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
+    "dev:solo": "vite --config vite.solo.config.ts",
+    "build:solo": "vite build --config vite.solo.config.ts",
     "preview": "vite preview",
     "typecheck": "tsc -p tsconfig.json"
   },

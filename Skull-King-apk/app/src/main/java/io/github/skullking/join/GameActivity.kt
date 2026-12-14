@@ -23,10 +23,12 @@ import androidx.core.view.isVisible
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import androidx.webkit.WebViewAssetLoader
 
 /**
- * The game itself: the host's web app, full screen, loaded from the PC every time so it always
- * matches the server. Links to anywhere else open in the browser.
+ * The game itself, full screen. On the LAN it is the host's web app, loaded from the PC every time
+ * so it always matches the server. In single player it is the page bundled into the app, which
+ * runs the game by itself. Links to anywhere else open in the browser.
  */
 class GameActivity : ComponentActivity() {
     private lateinit var web: WebView
@@ -34,13 +36,16 @@ class GameActivity : ComponentActivity() {
     private lateinit var error: View
     private lateinit var start: String
     private var origin: String? = null
+    private val assetHandler by lazy { WebViewAssetLoader.AssetsPathHandler(this) }
     private var failed = false
     private var safeTopPx = 0
+    private var solo = false
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        start = intent.getStringExtra(EXTRA_URL) ?: return finish()
+        solo = intent.getBooleanExtra(EXTRA_SOLO, false)
+        start = if (solo) SOLO_URL else intent.getStringExtra(EXTRA_URL) ?: return finish()
         origin = HostAddress.origin(start)
 
         setContentView(R.layout.activity_game)
@@ -142,7 +147,7 @@ class GameActivity : ComponentActivity() {
     private fun confirmLeave() {
         AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
             .setTitle(R.string.leave_title)
-            .setMessage(R.string.leave_body)
+            .setMessage(if (solo) R.string.leave_body_solo else R.string.leave_body)
             .setPositiveButton(R.string.leave) { _, _ -> finish() }
             .setNegativeButton(R.string.stay, null)
             .show()
@@ -157,7 +162,19 @@ class GameActivity : ComponentActivity() {
     }
 
     private inner class Client : WebViewClient() {
+        // Serves the bundled page over https, so its scripts load as they would from a server.
+        private val bundled = WebViewAssetLoader.Builder()
+            .addPathHandler("/") { path -> assetHandler.handle("solo/$path") }
+            .build()
+
+        override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? =
+            if (solo) bundled.shouldInterceptRequest(request.url) else null
+
         override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+            if (solo && request.url.toString() == MENU_URL) {
+                finish()
+                return true
+            }
             val o = origin ?: return false
             if (HostAddress.sameOrigin(request.url.toString(), o)) return false
             runCatching { startActivity(Intent(Intent.ACTION_VIEW, request.url)) }
@@ -189,6 +206,14 @@ class GameActivity : ComponentActivity() {
 
     companion object {
         private const val EXTRA_URL = "url"
+        private const val EXTRA_SOLO = "solo"
+        private const val SOLO_URL = "https://${WebViewAssetLoader.DEFAULT_DOMAIN}/solo.html"
+
+        /** The lobby's leave button goes here (see Lobby.tsx). */
+        private const val MENU_URL = "skullking://menu"
+
+        fun soloIntent(context: Context): Intent =
+            Intent(context, GameActivity::class.java).putExtra(EXTRA_SOLO, true)
 
         fun intent(context: Context, url: String): Intent =
             Intent(context, GameActivity::class.java).putExtra(EXTRA_URL, url)
