@@ -2022,9 +2022,6 @@ table.scores tr.miss td:nth-child(7) {
   }
   .trick-area .trick .trick-name {
     max-width: var(--w);
-    overflow: hidden;
-    white-space: nowrap;
-    text-overflow: ellipsis;
   }
   .btn.bid {
     width: 44px;
@@ -2049,6 +2046,21 @@ table.scores tr.miss td:nth-child(7) {
 /* Neighbouring names must not run into each other at a full table. */
 .trick.crowd .trick-name {
   max-width: clamp(48px, 15cqh, calc(var(--cw) * 0.9));
+}
+.trick-name {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-width: 0;
+}
+.trick-name .portrait {
+  width: 20px;
+  height: 20px;
+  border-width: 1px;
+}
+.trick-who {
+  min-width: 0;
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
