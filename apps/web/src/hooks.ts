@@ -12,7 +12,7 @@ export function useServerNow(ms = 200): number {
   return now;
 }
 
-export const TRICK_HOLD_MS = 1600;
+export const TRICK_HOLD_MS = 2800;
 
 /**
  * What to show in the middle of the table. A finished trick stays on screen for a moment so

@@ -158,6 +158,7 @@ function RoundStarter({ g }: { g: GameView }) {
 }
 
 function CenterTrick({ g, trick, held }: { g: GameView; trick: Trick | null; held: boolean }) {
+  const members = useStore((s) => s.view?.members);
   const n = g.seats.length;
   const me = g.viewer === 'spectator' ? 0 : g.viewer;
   const winIdx = trick && trick.plays.length ? resolveTrick(trick.plays) : null;
@@ -182,7 +183,10 @@ function CenterTrick({ g, trick, held }: { g: GameView; trick: Trick | null; hel
               highlight={winIdx === i}
               from={fly((p.seat - me + n) % n, n)}
             />
-            <span className="trick-name">{g.seats[p.seat]?.name}</span>
+            <span className="trick-name">
+              <Portrait avatar={members?.find((m) => m.id === g.seats[p.seat]?.id)?.avatar} />
+              <span className="trick-who">{g.seats[p.seat]?.name}</span>
+            </span>
           </div>
         ))}
       </AnimatePresence>
