@@ -38,6 +38,7 @@ import {
   type RoomView,
   type ServerMessage,
   type WireEvent,
+  TRICK_HOLD_MS,
 } from '@skull-king/protocol';
 import type { Metrics } from './metrics.ts';
 import type { GamePersistence, Log, StoredSeat } from './persistence.ts';
@@ -63,6 +64,8 @@ export interface RoomLimits {
   botMoveMs: number;
   /** Least time between two bot taunts (the end of a game is always worth one). */
   botChatGapMs: number;
+  /** How long a finished trick stays on the table before anyone can move again. */
+  trickHoldMs: number;
 }
 
 export const DEFAULT_LIMITS: RoomLimits = {
@@ -73,6 +76,7 @@ export const DEFAULT_LIMITS: RoomLimits = {
   finishedMs: 10 * 60_000,
   botMoveMs: 700,
   botChatGapMs: 6000,
+  trickHoldMs: TRICK_HOLD_MS,
 };
 
 export interface RoomDeps {
@@ -155,6 +159,8 @@ export class Room {
   paused = false;
   /** The game was paused on purpose (single player), not because everyone left. */
   private held = false;
+  /** Until then the last trick is still being looked at: nobody moves. */
+  private holdUntil = 0;
   lastActivity: number;
   finishedAt: number | null = null;
   private gameId: string | null = null;
@@ -568,6 +574,7 @@ export class Room {
     if (rec.seat === null) return fail('notSeated', 'you have no seat in this game');
     if (rec.kicked) return fail('kicked', 'you were removed from this game');
     if (this.held) return fail('wrongPhase', 'the game is paused');
+    if (this.holdLeft() > 0) return fail('wrongPhase', 'the trick is still on the table');
     await this.markPresent(rec);
     const err = await this.apply({ ...action, now: this.deps.now() } as Action);
     if (err) fail(err.code, err.message);
@@ -586,6 +593,11 @@ export class Room {
   /** Reduce, persist, then broadcast. Returns the rule error, if any. */
   private async apply(action: Action): Promise<RuleError | null> {
     const game = this.game as GameState;
+    const at = action.now;
+    // The turn clock a finished trick starts only runs once the table is clear. Shifting the
+    // action's own time keeps a replay of the log identical.
+    if (completesTrick(game, action))
+      action = { ...action, now: at + this.deps.limits.trickHoldMs };
     const r: ReduceResult = reduce(game, action);
     if ('error' in r) {
       this.deps.metrics.inc('actionsRejected');
@@ -593,11 +605,13 @@ export class Room {
       return r.error;
     }
     this.game = r.state;
+    if (r.events.some((e) => e.e === 'trickWon'))
+      this.holdUntil = this.deps.now() + this.deps.limits.trickHoldMs;
+    else if (action.t === 'start' || action.t === 'advance') this.holdUntil = 0;
     this.actionSeq++;
     if (this.deps.archive) this.actionLog.push(action);
     this.deps.metrics.inc('actionsApplied');
-    if (this.gameId)
-      await this.deps.persist?.action(this.gameId, this.actionSeq, action, action.now);
+    if (this.gameId) await this.deps.persist?.action(this.gameId, this.actionSeq, action, at);
     for (const e of r.events) this.emit(...wire(e));
     this.banter(r.events);
     if (this.gameId && r.state.phase.t === 'roundEnd') {
@@ -732,6 +746,11 @@ export class Room {
     }
   }
 
+  /** How much longer the finished trick stays on the table. */
+  private holdLeft(): number {
+    return Math.max(0, this.holdUntil - this.deps.now());
+  }
+
   private clearTimer(): void {
     if (this.timer) clearTimeout(this.timer);
     this.timer = null;
@@ -761,7 +780,9 @@ export class Room {
           const m = this.seatRec(s);
           return !m?.bot && (m?.away || m?.kicked);
         });
-      delay = instant ? this.deps.limits.awayMoveMs : Math.max(0, p.deadline - this.deps.now());
+      delay = instant
+        ? this.holdLeft() + this.deps.limits.awayMoveMs
+        : Math.max(0, p.deadline - this.deps.now());
       key = `${turnId}:${instant ? 'away' : 'deadline'}`;
       job = () => this.fireTimeout(turnId);
     } else return this.clearTimer();
@@ -847,7 +868,7 @@ export class Room {
     this.clearBotTimer();
     this.botKey = key;
     const turnId = game.turnId;
-    const delay = this.deps.limits.botMoveMs * (0.6 + 0.8 * this.rand());
+    const delay = this.holdLeft() + this.deps.limits.botMoveMs * (0.6 + 0.8 * this.rand());
     this.botTimer = setTimeout(() => {
       this.botTimer = null;
       void this.enqueue(async () => {
@@ -966,6 +987,12 @@ export class Room {
       you: { id: rec.id, seat: rec.seat, muted: [...(this.muted.get(rec.id) ?? [])] },
     };
   }
+}
+
+/** Whether this action puts the last card on the current trick. */
+function completesTrick(game: GameState, action: Action): boolean {
+  if (game.phase.t !== 'playing' || (action.t !== 'play' && action.t !== 'timeout')) return false;
+  return game.tricks[game.tricks.length - 1]?.plays.length === game.seats.length - 1;
 }
 
 /** Engine event → wire event plus the source event (hands are rewritten per recipient). */

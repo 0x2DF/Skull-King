@@ -233,7 +233,11 @@ describe('recovery', () => {
     const worn = await faces(h.room);
     h.room.dispose(); // the "crash"
 
-    const reg = new RoomRegistry({ persist: new QueuedPersistence(store, queue), roundEndMs: 5 });
+    const reg = new RoomRegistry({
+      persist: new QueuedPersistence(store, queue),
+      roundEndMs: 5,
+      limits: { trickHoldMs: 0 },
+    });
     const [u] = await store.loadUnfinished();
     const room = (await reg.restore(u!))!;
     expect(room.game).toEqual(live);
@@ -351,6 +355,7 @@ describe('server recovery end to end', () => {
     const opts = {
       secureCookies: false,
       roundEndMs: 5,
+      limits: { trickHoldMs: 0 },
       store,
       retryDelay: instant,
       rateLimit: { burst: 5000, perSecond: 5000 },

@@ -2,7 +2,7 @@
 // first legal card. Handy for trying the web client alone.
 //   node apps/server/scripts/fill-bots.ts ROOMCODE [count=2] [host=localhost:3000]
 import { WebSocket } from 'ws';
-import type { RoomView, ServerMessage } from '@skull-king/protocol';
+import { TRICK_HOLD_MS, type RoomView, type ServerMessage } from '@skull-king/protocol';
 
 const [code, countArg = '2', host = 'localhost:3000'] = process.argv.slice(2);
 if (!code) throw new Error('usage: fill-bots.ts ROOMCODE [count] [host]');
@@ -17,7 +17,9 @@ async function bot(i: number): Promise<void> {
     const g = view?.game;
     const seat = view?.you.seat;
     if (!g || seat == null) return;
-    const delay = 400 + Math.random() * 800;
+    // A trick just finished: the server takes no card until the table is clear.
+    const held = g.tricks.at(-2)?.done && !g.tricks.at(-1)?.plays.length;
+    const delay = 400 + Math.random() * 800 + (held ? TRICK_HOLD_MS : 0);
     if (g.phase.t === 'bidding' && !g.hasBid[seat]) {
       const n = Math.floor(Math.random() * ((g.handCounts[seat] ?? 0) + 1));
       setTimeout(() => send('bid', { n }), delay);

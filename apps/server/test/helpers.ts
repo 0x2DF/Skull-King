@@ -79,7 +79,7 @@ export function makeRoom(
     ...(opts.archive && { archive: opts.archive }),
     log: silentLog,
     metrics,
-    limits: { ...DEFAULT_LIMITS, awayMoveMs: 10, ...opts.limits },
+    limits: { ...DEFAULT_LIMITS, awayMoveMs: 10, trickHoldMs: 0, ...opts.limits },
   };
   const ids = Array.from({ length: n }, (_, i) => `p${i}`);
   const room = new Room(opts.code ?? 'ABCDE', 'p0', opts.config ?? fast(), deps);

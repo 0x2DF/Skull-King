@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { Trick } from '@skull-king/engine';
+import { TRICK_HOLD_MS } from '@skull-king/protocol';
 import { serverNow } from './state/store.ts';
 
 /** Re-renders every `ms` and returns the current server time. */
@@ -12,8 +13,6 @@ export function useServerNow(ms = 200): number {
   return now;
 }
 
-export const TRICK_HOLD_MS = 2800;
-
 /**
  * What to show in the middle of the table. A finished trick stays on screen for a moment so
  * players can see who won it, even if the next trick has already started on the server.
@@ -25,12 +24,19 @@ export function useTrickDisplay(
   holdMs = TRICK_HOLD_MS,
 ): { trick: Trick | null; held: boolean } {
   const [held, setHeld] = useState<{ key: string; trick: Trick } | null>(null);
-  const [dismissed, setDismissed] = useState<string | null>(null);
   const last = tricks[tricks.length - 1];
-  const key = `${round}:${tricks.length - 1}`;
+  // The newest finished trick is not always the last one: the events that finish a trick and
+  // open the next can arrive before a single render.
+  const done = last?.done ? tricks.length - 1 : tricks.length - 2;
+  const finished = tricks[done]?.done ? tricks[done] : undefined;
+  const key = `${round}:${done}`;
+  // A trick that was already cleared away when the table appeared is not shown again.
+  const [dismissed, setDismissed] = useState<string | null>(() =>
+    finished && finished !== last ? key : null,
+  );
 
   // Start holding a trick the moment it finishes (derived state, adjusted during render).
-  if (last?.done && held?.key !== key && dismissed !== key) setHeld({ key, trick: last });
+  if (finished && held?.key !== key && dismissed !== key) setHeld({ key, trick: finished });
 
   const heldKey = held?.key;
   useEffect(() => {
