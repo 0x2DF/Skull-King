@@ -36,6 +36,43 @@ describe('single player', () => {
     game.stop();
   });
 
+  it('stands still while paused and carries on when resumed', async () => {
+    const { game, view } = play();
+    await wait();
+    game.send('addBot', { level: 'easy' });
+    game.send('addBot', { level: 'easy' });
+    game.send('start', {});
+    await wait();
+    game.setPaused(true);
+    await wait();
+    expect(view().paused).toBe(true);
+    const frozen = view().game;
+    // Longer than an abandoned game is kept: a paused one must survive it.
+    await wait(2 * 3600_000);
+    expect(view().game).toEqual(frozen);
+
+    game.setPaused(false);
+    await wait();
+    expect(view().paused).toBe(false);
+    const phase = view().game?.phase;
+    expect(phase && 'deadline' in phase && phase.deadline).toBeGreaterThan(Date.now());
+    await wait(60_000);
+    expect(view().game).not.toEqual(frozen);
+    game.stop();
+  });
+
+  it('does not pause a lobby, so the next game starts running', async () => {
+    const { game, view } = play();
+    await wait();
+    game.setPaused(true);
+    game.send('addBot', { level: 'easy' });
+    game.send('addBot', { level: 'easy' });
+    game.send('start', {});
+    await wait();
+    expect(view().paused).toBe(false);
+    game.stop();
+  });
+
   it('plays a whole game against bots, then leaving gives a new empty lobby', async () => {
     const { game, view } = play();
     await wait();

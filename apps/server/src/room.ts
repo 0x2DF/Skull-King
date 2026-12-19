@@ -153,6 +153,8 @@ export class Room {
   game: GameState | null = null;
   seq = 0;
   paused = false;
+  /** The game was paused on purpose (single player), not because everyone left. */
+  private held = false;
   lastActivity: number;
   finishedAt: number | null = null;
   private gameId: string | null = null;
@@ -565,6 +567,7 @@ export class Room {
     if (!this.game) return fail('wrongPhase', 'the game has not started');
     if (rec.seat === null) return fail('notSeated', 'you have no seat in this game');
     if (rec.kicked) return fail('kicked', 'you were removed from this game');
+    if (this.held) return fail('wrongPhase', 'the game is paused');
     await this.markPresent(rec);
     const err = await this.apply({ ...action, now: this.deps.now() } as Action);
     if (err) fail(err.code, err.message);
@@ -696,20 +699,30 @@ export class Room {
     return this.members.find((m) => m.seat === seat);
   }
 
-  /** Pause when no human is present, resume (with fresh clocks) when one returns. */
+  /** Stop or restart a running game on request. Only single player offers this. */
+  async hold(on: boolean): Promise<void> {
+    if (on && this.status !== 'playing') return;
+    this.held = on;
+    await this.settle();
+  }
+
+  /** Pause when held or no human is present, otherwise resume with fresh clocks. */
   private async updatePause(): Promise<void> {
     if (this.status !== 'playing' || !this.game || this.closed) return;
     const present = this.members.some((m) => m.seat !== null && m.conn && !m.away && !m.kicked);
-    if (!present && !this.paused) {
+    const stop = this.held || !present;
+    if (stop && !this.paused) {
       this.paused = true;
       this.clearTimer();
       this.emit({ e: 'pausedChanged', paused: true });
-      this.log.info({ seq: this.seq }, 'game paused: no human present');
+      this.log.info({ seq: this.seq }, 'game paused');
+      // A player who paused is coming back, however long it takes.
+      if (this.held) return;
       this.abandonTimer = setTimeout(() => {
         void this.enqueue(() => (this.paused ? this.abandon() : undefined));
       }, this.deps.limits.pauseAbandonMs);
       this.abandonTimer.unref?.();
-    } else if (present && this.paused) {
+    } else if (!stop && this.paused) {
       this.paused = false;
       if (this.abandonTimer) clearTimeout(this.abandonTimer);
       this.abandonTimer = null;

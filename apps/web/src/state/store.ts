@@ -52,6 +52,8 @@ interface State {
   placeBid(n: number): void;
   /** Leave the room (before the start) or step away from the table (mid-game). */
   leave(): void;
+  /** Single player only. */
+  setPaused(on: boolean): void;
   dismissToast(id: number): void;
   handle(msg: ServerMessage): void;
 }
@@ -118,6 +120,10 @@ export const useStore = create<State>((set, get) => ({
     get().send('leaveRoom', {});
     set({ view: null, seq: 0, log: [], chat: [] });
     history.replaceState(null, '', location.pathname);
+  },
+
+  setPaused(on) {
+    socket?.setPaused?.(on);
   },
 
   dismissToast(id) {
