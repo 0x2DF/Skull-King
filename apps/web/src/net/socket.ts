@@ -14,6 +14,8 @@ export interface Transport {
   start(): void;
   stop(): void;
   send<T extends ClientMessageType>(type: T, payload: ClientPayload<T>): boolean;
+  /** Only a game that runs in the page can be paused. */
+  setPaused?(on: boolean): void;
 }
 
 /**

@@ -12,6 +12,11 @@ const name = localStorage.getItem('sk:name') || 'Captain';
 useStore.setState({ solo: true });
 useStore.getState().connect((handlers) => new LocalGame(handlers, name));
 
+// Leaving the app (or turning the screen off) pauses; coming back waits for Resume.
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) useStore.getState().setPaused(true);
+});
+
 createRoot(document.getElementById('root') as HTMLElement).render(
   <StrictMode>
     <App />

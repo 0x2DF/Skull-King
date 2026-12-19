@@ -59,6 +59,11 @@ export class LocalGame implements Transport {
     return true;
   }
 
+  setPaused(on: boolean): void {
+    const room = this.room;
+    if (room) void room.enqueue(() => room.hold(on));
+  }
+
   private openLobby(): void {
     const deps: RoomDeps = {
       now: Date.now,

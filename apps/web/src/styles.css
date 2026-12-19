@@ -928,7 +928,8 @@ input[type='range'] {
   white-space: nowrap;
   color: var(--bad);
 }
-.abandon svg {
+.abandon svg,
+.pause-btn svg {
   width: 16px;
   height: 16px;
 }

@@ -284,6 +284,35 @@ function AbandonShip({ code }: { code: string }) {
   );
 }
 
+/** Single player: stop the clock and the bots until the player is ready. */
+function PauseGame({ paused }: { paused: boolean }) {
+  const setPaused = useStore((s) => s.setPaused);
+  const resume = () => setPaused(false);
+  return (
+    <>
+      <button
+        className="btn small ghost pause-btn"
+        aria-label="Pause"
+        title="Pause"
+        onClick={() => setPaused(true)}
+      >
+        <Icon name="pause" />
+      </button>
+      {paused && (
+        <Modal label="Game paused" onClose={resume}>
+          <h3>Game paused</h3>
+          <p className="muted">The crew waits for you. Turn timers start over when you resume.</p>
+          <div className="row">
+            <button className="btn primary" onClick={resume}>
+              Resume
+            </button>
+          </div>
+        </Modal>
+      )}
+    </>
+  );
+}
+
 export function Table() {
   const view = useStore((s) => s.view);
   const solo = useStore((s) => s.solo);
@@ -323,11 +352,12 @@ export function Table() {
         </div>
         <span className="row topbar-end">
           {!solo && <span className="room-tag">Room {view.code}</span>}
+          {solo && <PauseGame paused={view.paused} />}
           <AbandonShip code={view.code} />
           <SoundToggle />
         </span>
       </header>
-      {view.paused && (
+      {view.paused && !solo && (
         <div className="banner pause" role="status">
           Game paused — waiting for a player to return
         </div>
@@ -362,7 +392,7 @@ export function Table() {
         </section>
         <SidePanel />
       </div>
-      {g.phase.t === 'roundEnd' && !held && <RoundSummary g={g} />}
+      {g.phase.t === 'roundEnd' && !held && !view.paused && <RoundSummary g={g} />}
     </div>
   );
 }
