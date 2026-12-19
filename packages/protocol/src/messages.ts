@@ -108,3 +108,6 @@ export type ClientPayload<T extends ClientMessageType> = Extract<
   ClientMessage,
   { type: T }
 >['payload'];
+
+/** How long a finished trick stays on the table: the server waits, the page shows it. */
+export const TRICK_HOLD_MS = 2800;

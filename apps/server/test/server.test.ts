@@ -11,6 +11,7 @@ beforeEach(async () => {
   server = buildServer({
     secureCookies: false,
     roundEndMs: 0,
+    limits: { trickHoldMs: 0 },
     rateLimit: { burst: 5000, perSecond: 5000 }, // the test clients resync after every event
   });
   port = await server.listen(0);

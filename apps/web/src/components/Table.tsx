@@ -323,11 +323,12 @@ export function Table() {
   const me = g.viewer === 'spectator' ? 0 : g.viewer;
   const grid = trickGrid(n);
   const layout = { '--seat-cols': seatColumns(n), '--cols': grid.cols, '--rows': grid.rows };
-  const myTurn = g.phase.t === 'playing' && g.phase.turn === g.viewer;
+  // Nobody moves while a finished trick is still on the table.
+  const myTurn = !held && g.phase.t === 'playing' && g.phase.turn === g.viewer;
   // Follows the trick being shown, so the flag moves on only when the cards are cleared.
   const lead = (trick ?? g.tricks[g.tricks.length - 1])?.leader ?? starterOf(g);
   const status =
-    g.phase.t === 'playing'
+    g.phase.t === 'playing' && !held
       ? myTurn
         ? 'Your turn — play a card'
         : `${g.seats[g.phase.turn]?.name}'s turn`
@@ -386,8 +387,8 @@ export function Table() {
               {status}
             </p>
             <BidPicker g={g} />
-            <AbilityPanel g={g} />
-            <Hand />
+            {!held && <AbilityPanel g={g} />}
+            <Hand held={held} />
           </div>
         </section>
         <SidePanel />

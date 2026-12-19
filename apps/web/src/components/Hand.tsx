@@ -5,7 +5,7 @@ import { useGameKeys } from '../hooks.ts';
 import { CardView } from './CardView.tsx';
 import { Modal } from './Modal.tsx';
 
-export function Hand() {
+export function Hand({ held = false }: { held?: boolean }) {
   const game = useStore((s) => s.view?.game);
   const send = useStore((s) => s.send);
   const [pickTigress, setPickTigress] = useState<CardId | null>(null);
@@ -23,7 +23,7 @@ export function Hand() {
   );
   if (!game || game.viewer === 'spectator') return null;
 
-  const myTurn = game.phase.t === 'playing' && game.phase.turn === game.viewer;
+  const myTurn = !held && game.phase.t === 'playing' && game.phase.turn === game.viewer;
 
   const play = (card: CardId) => {
     if (!myTurn || !game.legal.includes(card)) return;
