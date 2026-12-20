@@ -17,7 +17,12 @@ import { QrCode } from './QrCode.tsx';
 import { Chat } from './SidePanel.tsx';
 import { SoundToggle } from './SoundToggle.tsx';
 
-const BOT_LABELS: Record<BotLevel, string> = { easy: 'Easy', medium: 'Medium', hard: 'Hard' };
+const BOT_LABELS: Record<BotLevel, string> = {
+  easy: 'Easy',
+  medium: 'Medium',
+  hard: 'Hard',
+  veryHard: 'Very hard',
+};
 
 type RoundChoice = HandSizePreset | 'standard';
 

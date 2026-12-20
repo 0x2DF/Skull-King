@@ -78,6 +78,9 @@ importers:
 
   apps/web:
     dependencies:
+      '@skull-king/bots':
+        specifier: workspace:*
+        version: link:../../packages/bots
       '@skull-king/engine':
         specifier: workspace:*
         version: link:../../packages/engine

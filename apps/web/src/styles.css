@@ -438,6 +438,9 @@ input[type='range'] {
 .add-bot button.hard {
   --level: var(--bad);
 }
+.add-bot button.veryHard {
+  --level: #c58bff;
+}
 .add-bot button:hover:not(:disabled) {
   color: #1a0f2b;
   background: var(--level);
