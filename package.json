@@ -14,6 +14,7 @@
     "test": "vitest run",
     "test:coverage": "vitest run --coverage",
     "sim": "pnpm --filter @skull-king/sim start",
+    "very-hard:update": "node packages/bots/scripts/update-very-hard.ts",
     "lan": "pnpm --filter @skull-king/web build && pnpm --filter @skull-king/server lan"
   },
   "devDependencies": {

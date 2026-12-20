@@ -12,6 +12,7 @@
     "typecheck": "tsc -p tsconfig.json"
   },
   "dependencies": {
+    "@skull-king/bots": "workspace:*",
     "@skull-king/engine": "workspace:*",
     "@skull-king/protocol": "workspace:*",
     "framer-motion": "^15.0.2",

@@ -3,6 +3,7 @@ import { createHardBot } from './hard.ts';
 import { createMediumBot } from './medium.ts';
 import { randomBot } from './random.ts';
 import type { Bot, BotKind, BotLevel } from './types.ts';
+import { createVeryHardBot } from './very-hard/bot.ts';
 
 export * from './types.ts';
 export { trashTalk, type Taunt } from './chatter.ts';
@@ -17,6 +18,8 @@ export {
   type HardBudget,
   type HardOptions,
 } from './hard.ts';
+export { createVeryHardBot, fitsNetwork } from './very-hard/bot.ts';
+export { loadVeryHard } from './very-hard/weights.ts';
 export { myScore, playOut, WIN_VALUE, type Deal, type Rollout } from './rollout.ts';
 
 /**
@@ -33,6 +36,8 @@ export function createBot(level: BotKind): Bot {
       return createMediumBot();
     case 'hard':
       return createHardBot();
+    case 'veryHard':
+      return createVeryHardBot();
   }
 }
 
@@ -50,6 +55,8 @@ export function storedBotLevel(stored: string | undefined): BotLevel | null {
       return 'medium';
     case 'hard':
       return 'hard';
+    case 'veryHard':
+      return 'veryHard';
     default:
       return null;
   }

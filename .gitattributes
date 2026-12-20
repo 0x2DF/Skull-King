@@ -2,3 +2,4 @@
 Skull-King-apk/gradlew text eol=lf
 Skull-King-apk/gradlew.bat text eol=crlf
 *.jar binary
+*.bot binary

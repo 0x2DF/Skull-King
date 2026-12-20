@@ -1,3 +1,5 @@
+import { loadVeryHard } from '@skull-king/bots';
+import veryHardUrl from '@skull-king/bots/very-hard.bot?url';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from '../App.tsx';
@@ -7,6 +9,11 @@ import { LocalGame } from './LocalGame.ts';
 
 // The Room lets the page breathe between bot moves with Node's setImmediate.
 globalThis.setImmediate ??= ((fn: () => void) => setTimeout(fn)) as unknown as typeof setImmediate;
+
+// The Very hard bot's weights: a browser can't read them off the disk as the server does.
+void fetch(veryHardUrl)
+  .then((r) => r.arrayBuffer())
+  .then(loadVeryHard);
 
 const name = localStorage.getItem('sk:name') || 'Captain';
 useStore.setState({ solo: true });
