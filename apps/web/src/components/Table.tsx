@@ -1,7 +1,22 @@
 import { AnimatePresence } from 'framer-motion';
-import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+} from 'react';
 import { resolveTrick, type GameView, type Trick } from '@skull-king/engine';
-import { NARROW, flyFrom, flyFromTop, seatColumns, seatPosition, trickGrid } from '../layout.ts';
+import {
+  NARROW,
+  flyFrom,
+  flyFromTop,
+  seatColumns,
+  seatPosition,
+  trickCardWidth,
+  trickGrid,
+} from '../layout.ts';
 import { useGameKeys, useMediaQuery, useServerNow, useTrickDisplay } from '../hooks.ts';
 import { useStore } from '../state/store.ts';
 import { CardView } from './CardView.tsx';
@@ -162,9 +177,54 @@ function CenterTrick({ g, trick, held }: { g: GameView; trick: Trick | null; hel
   const n = g.seats.length;
   const me = g.viewer === 'spectator' ? 0 : g.viewer;
   const winIdx = trick && trick.plays.length ? resolveTrick(trick.plays) : null;
-  const fly = useMediaQuery(NARROW) ? flyFromTop : flyFrom;
+  const narrow = useMediaQuery(NARROW);
+  const fly = narrow ? flyFromTop : flyFrom;
+  const { cols, rows } = trickGrid(n);
+  const ref = useRef<HTMLDivElement>(null);
+  const [cardW, setCardW] = useState<number | null>(null);
+  // On a phone the table measures itself, so the grid never depends on the browser's CSS units.
+  useLayoutEffect(() => {
+    const room = ref.current?.parentElement;
+    if (!narrow || !room) {
+      setCardW(null);
+      return;
+    }
+    const measure = () =>
+      setCardW(
+        trickCardWidth({ width: room.clientWidth, height: room.clientHeight }, { cols, rows }),
+      );
+    measure();
+    const watch = new ResizeObserver(measure);
+    watch.observe(room);
+    return () => watch.disconnect();
+  }, [narrow, cols, rows]);
+  const gap = 8;
+  const plays = trick?.plays.length ?? 0;
+  const cell = narrow && cardW !== null ? { w: cardW, h: (cardW * 430) / 300 + 20 } : null;
+  const sized: CSSProperties | undefined = cell
+    ? ({
+        '--cols': cols,
+        '--rows': rows,
+        '--w': `${cell.w}px`,
+        // Each card is placed by hand below: no wrapping or grid for a browser to get wrong.
+        ...(plays > 0 && {
+          display: 'block',
+          width: cols * (cell.w + gap) - gap,
+          height: rows * (cell.h + gap) - gap,
+        }),
+      } as CSSProperties)
+    : undefined;
+  const place = (i: number): CSSProperties | undefined =>
+    cell && plays > 0
+      ? {
+          position: 'absolute',
+          width: cell.w,
+          left: (i % cols) * (cell.w + gap),
+          top: Math.floor(i / cols) * (cell.h + gap),
+        }
+      : undefined;
   return (
-    <div className={`trick ${n >= 6 ? 'crowd' : ''}`} aria-live="polite">
+    <div ref={ref} className={`trick ${n >= 6 ? 'crowd' : ''}`} style={sized} aria-live="polite">
       {!trick?.plays.length && (g.phase.t === 'bidding' || g.phase.t === 'playing') && (
         <div className="trick-empty">
           {g.tricks.length <= 1 && <RoundStarter g={g} />}
@@ -175,6 +235,7 @@ function CenterTrick({ g, trick, held }: { g: GameView; trick: Trick | null; hel
         {trick?.plays.map((p, i) => (
           <div
             className={`trick-card ${winIdx === i ? 'leading' : ''}`}
+            style={place(i)}
             key={`${g.round}-${trick.leader}-${i}`}
           >
             <CardView

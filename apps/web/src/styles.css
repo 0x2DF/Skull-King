@@ -1990,13 +1990,29 @@ table.scores tr.miss td:nth-child(7) {
     position: relative;
     inset: auto;
     justify-self: center;
-    width: calc(var(--cols) * var(--w) + (var(--cols) - 1) * var(--gap));
+    align-self: center;
+    /*
+     * A grid, not a wrapping row: the columns are fixed, so a card's label or a rounding error
+     * in the width can never push a card onto a row of its own and stack the trick in one column.
+     */
+    display: grid;
+    grid-template-columns: repeat(var(--cols), var(--w));
+    grid-auto-rows: min-content;
+    justify-content: center;
+    align-content: center;
+    justify-items: center;
     gap: var(--gap);
+    max-width: 100%;
+  }
+  .trick-area .trick .trick-card {
+    width: var(--w);
+    min-width: 0;
   }
   .trick-area .trick .card {
     width: var(--w);
   }
   .trick-empty {
+    grid-column: 1 / -1;
     font-size: 1rem;
     text-align: center;
   }
