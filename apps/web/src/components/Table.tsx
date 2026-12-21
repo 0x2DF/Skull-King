@@ -1,7 +1,22 @@
 import { AnimatePresence } from 'framer-motion';
-import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+} from 'react';
 import { resolveTrick, type GameView, type Trick } from '@skull-king/engine';
-import { NARROW, flyFrom, flyFromTop, seatColumns, seatPosition, trickGrid } from '../layout.ts';
+import {
+  NARROW,
+  flyFrom,
+  flyFromTop,
+  seatColumns,
+  seatPosition,
+  trickCardWidth,
+  trickGrid,
+} from '../layout.ts';
 import { useGameKeys, useMediaQuery, useServerNow, useTrickDisplay } from '../hooks.ts';
 import { useStore } from '../state/store.ts';
 import { CardView } from './CardView.tsx';
@@ -162,9 +177,33 @@ function CenterTrick({ g, trick, held }: { g: GameView; trick: Trick | null; hel
   const n = g.seats.length;
   const me = g.viewer === 'spectator' ? 0 : g.viewer;
   const winIdx = trick && trick.plays.length ? resolveTrick(trick.plays) : null;
-  const fly = useMediaQuery(NARROW) ? flyFromTop : flyFrom;
+  const narrow = useMediaQuery(NARROW);
+  const fly = narrow ? flyFromTop : flyFrom;
+  const { cols, rows } = trickGrid(n);
+  const ref = useRef<HTMLDivElement>(null);
+  const [cardW, setCardW] = useState<number | null>(null);
+  // On a phone the table measures itself, so the grid never depends on the browser's CSS units.
+  useLayoutEffect(() => {
+    const room = ref.current?.parentElement;
+    if (!narrow || !room) {
+      setCardW(null);
+      return;
+    }
+    const measure = () =>
+      setCardW(
+        trickCardWidth({ width: room.clientWidth, height: room.clientHeight }, { cols, rows }),
+      );
+    measure();
+    const watch = new ResizeObserver(measure);
+    watch.observe(room);
+    return () => watch.disconnect();
+  }, [narrow, cols, rows]);
+  const sized =
+    narrow && cardW !== null
+      ? ({ '--cols': cols, '--rows': rows, '--w': `${cardW}px` } as CSSProperties)
+      : undefined;
   return (
-    <div className={`trick ${n >= 6 ? 'crowd' : ''}`} aria-live="polite">
+    <div ref={ref} className={`trick ${n >= 6 ? 'crowd' : ''}`} style={sized} aria-live="polite">
       {!trick?.plays.length && (g.phase.t === 'bidding' || g.phase.t === 'playing') && (
         <div className="trick-empty">
           {g.tricks.length <= 1 && <RoundStarter g={g} />}

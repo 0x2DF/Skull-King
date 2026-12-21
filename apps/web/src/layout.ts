@@ -17,6 +17,22 @@ export const seatColumns = (n: number): number => (n <= 4 ? n : Math.ceil(n / 2)
 export const trickGrid = (n: number): { cols: number; rows: number } =>
   n <= 3 ? { cols: n, rows: 1 } : { cols: Math.ceil(n / 2), rows: 2 };
 
+/**
+ * How wide a played card is on a phone, from the room left for the trick: as wide as the columns
+ * allow, unless the rows (each with a name under the card) run out of height first. Worked out here
+ * rather than in CSS container units, which some mobile browsers (Firefox) resolve differently.
+ * Keep in step with the formula in styles.css, which is the fallback before this is measured.
+ */
+export function trickCardWidth(
+  room: { width: number; height: number },
+  { cols, rows }: { cols: number; rows: number },
+  gap = 8,
+): number {
+  const byWidth = (room.width - (cols + 1) * gap) / cols;
+  const byHeight = (((room.height - (rows + 1) * gap) / rows - 20) * 300) / 430;
+  return Math.max(0, Math.min(byWidth, byHeight, 150));
+}
+
 /** Where a card flies in from on a phone: up towards its player's column. */
 export function flyFromTop(rel: number, n: number): { x: number; y: number } {
   const cols = seatColumns(n);
