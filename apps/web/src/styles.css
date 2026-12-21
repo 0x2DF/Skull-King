@@ -1990,6 +1990,7 @@ table.scores tr.miss td:nth-child(7) {
     position: relative;
     inset: auto;
     justify-self: center;
+    align-self: center;
     /*
      * A grid, not a wrapping row: the columns are fixed, so a card's label or a rounding error
      * in the width can never push a card onto a row of its own and stack the trick in one column.

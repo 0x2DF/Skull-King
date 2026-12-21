@@ -198,9 +198,30 @@ function CenterTrick({ g, trick, held }: { g: GameView; trick: Trick | null; hel
     watch.observe(room);
     return () => watch.disconnect();
   }, [narrow, cols, rows]);
-  const sized =
-    narrow && cardW !== null
-      ? ({ '--cols': cols, '--rows': rows, '--w': `${cardW}px` } as CSSProperties)
+  const gap = 8;
+  const plays = trick?.plays.length ?? 0;
+  const cell = narrow && cardW !== null ? { w: cardW, h: (cardW * 430) / 300 + 20 } : null;
+  const sized: CSSProperties | undefined = cell
+    ? ({
+        '--cols': cols,
+        '--rows': rows,
+        '--w': `${cell.w}px`,
+        // Each card is placed by hand below: no wrapping or grid for a browser to get wrong.
+        ...(plays > 0 && {
+          display: 'block',
+          width: cols * (cell.w + gap) - gap,
+          height: rows * (cell.h + gap) - gap,
+        }),
+      } as CSSProperties)
+    : undefined;
+  const place = (i: number): CSSProperties | undefined =>
+    cell && plays > 0
+      ? {
+          position: 'absolute',
+          width: cell.w,
+          left: (i % cols) * (cell.w + gap),
+          top: Math.floor(i / cols) * (cell.h + gap),
+        }
       : undefined;
   return (
     <div ref={ref} className={`trick ${n >= 6 ? 'crowd' : ''}`} style={sized} aria-live="polite">
@@ -214,6 +235,7 @@ function CenterTrick({ g, trick, held }: { g: GameView; trick: Trick | null; hel
         {trick?.plays.map((p, i) => (
           <div
             className={`trick-card ${winIdx === i ? 'leading' : ''}`}
+            style={place(i)}
             key={`${g.round}-${trick.leader}-${i}`}
           >
             <CardView
