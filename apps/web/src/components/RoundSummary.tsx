@@ -25,53 +25,64 @@ export function yourMove(g: GameView): string | null {
   }
 }
 
-/** The finished round's scores. The game carries on underneath: closing it is up to the player. */
+export const signed = (n: number) => (n >= 0 ? `+${n}` : `${n}`);
+
+/** The finished round's scores, leader first. The game carries on underneath: closing it is up to the player. */
 export function RoundSummary({ g, onClose }: { g: GameView; onClose: () => void }) {
   const members = useStore((s) => s.view?.members);
   const r = g.history[g.history.length - 1];
   if (!r) return null;
+  const rows = r.seats
+    .map((s, seat) => ({ ...g.seats[seat], seat, score: g.scores[seat] ?? 0, s }))
+    .sort((a, b) => b.score - a.score);
   const move = g.round > r.round ? yourMove(g) : null;
   return (
     <Modal label="Round summary" onClose={onClose} tapToClose>
-      <h2>Round {r.round + 1} scores</h2>
-      <div className="scroll-x">
-        <table className="scores">
-          <thead>
-            <tr>
-              <th>Player</th>
-              <th>Bid</th>
-              <th>Won</th>
-              <th>Base</th>
-              <th>Bonus</th>
-              <th>Wager</th>
-              <th>Round</th>
-              <th>Total</th>
-            </tr>
-          </thead>
-          <tbody>
-            {r.seats.map((s, i) => (
-              <tr key={i} className={s.bid === s.won ? 'hit' : 'miss'}>
-                <td>
-                  <span className="player-cell">
-                    <Portrait avatar={members?.find((m) => m.id === g.seats[i]?.id)?.avatar} />
-                    {g.seats[i]?.name}
+      <h2 className="round-title">Round {r.round + 1} scores</h2>
+      <table className="round-scores">
+        <thead>
+          <tr>
+            <th>Player</th>
+            <th>Bid/Won</th>
+            <th>Round</th>
+            <th>Total</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map(({ id, name, seat, score, s }) => (
+            <tr
+              key={seat}
+              className={`${s.bid === s.won ? 'hit' : 'miss'} ${seat === g.viewer ? 'me' : ''}`}
+            >
+              <td>
+                <span className="round-player">
+                  <Portrait avatar={members?.find((m) => m.id === id)?.avatar} />
+                  <span>
+                    <span className="round-name">{name}</span>
+                    {/* What the round's points hold besides the bid itself. */}
+                    {(s.bonus !== 0 || s.wager !== 0) && (
+                      <span className="round-extra">
+                        {[
+                          s.bonus !== 0 && `bonus ${signed(s.bonus)}`,
+                          s.wager !== 0 && `wager ${signed(s.wager)}`,
+                        ]
+                          .filter(Boolean)
+                          .join(' · ')}
+                      </span>
+                    )}
                   </span>
-                </td>
-                <td>{s.bid}</td>
-                <td>{s.won}</td>
-                <td>{s.base}</td>
-                <td>{s.bonus}</td>
-                <td>{s.wager}</td>
-                <td>{s.total >= 0 ? `+${s.total}` : s.total}</td>
-                <td>
-                  <strong>{g.scores[i]}</strong>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-      <p className={move ? 'your-move' : 'muted'} role="status">
+                </span>
+              </td>
+              <td>
+                {s.bid} / {s.won}
+              </td>
+              <td>{signed(s.total)}</td>
+              <td>{score}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <p className={`round-status ${move ? 'your-move' : 'muted'}`} role="status">
         {move ??
           (g.round > r.round
             ? `Round ${g.round + 1} has started.`

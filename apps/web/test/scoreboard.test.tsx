@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, render, screen, within } from '@testing-librar
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { defaultConfig, type GameView } from '@skull-king/engine';
 import { TRICK_HOLD_MS, type RoomView } from '@skull-king/protocol';
+import { RoundSummary } from '../src/components/RoundSummary.tsx';
 import { Table } from '../src/components/Table.tsx';
 import { SCOREBOARD_MS } from '../src/hooks.ts';
 import { useStore } from '../src/state/store.ts';
@@ -137,7 +138,39 @@ describe('scores between rounds', () => {
   });
 });
 
+describe('scores of a round', () => {
+  it('put the leader first, and mention a bonus or wager only when there is one', () => {
+    const round = result(0, [-10, 20, 20]);
+    Object.assign(round.seats[2]!, { bonus: 30, wager: -10, total: 40 });
+    show({ ...next, history: [round], scores: [-10, 20, 40] });
+    render(<RoundSummary g={useStore.getState().view!.game!} onClose={() => {}} />);
+    const rows = screen.getAllByRole('row');
+    expect(rows.map((r) => r.textContent)).toEqual([
+      'PlayerBid/WonRoundTotal',
+      'Cybonus +30 · wager -101 / 1+4040',
+      'Bob1 / 1+2020',
+      'Ann1 / 0-10-10',
+    ]);
+    expect(rows[1]?.className).toContain('hit');
+    expect(rows[3]?.className).toBe('miss me');
+  });
+});
+
 describe('scoreboard button', () => {
+  it('fades at the edge only while there is more to slide to', () => {
+    const wide = vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockReturnValue(500);
+    const view = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(300);
+    show(next);
+    render(<Table />);
+    fireEvent.click(screen.getByRole('button', { name: 'Scoreboard' }));
+    const slide = document.querySelector('.slide')!;
+    expect(slide.classList.contains('more')).toBe(true);
+    slide.firstElementChild!.scrollLeft = 200;
+    fireEvent.scroll(slide.firstElementChild!);
+    expect(slide.classList.contains('more')).toBe(false);
+    wide.mockRestore();
+    view.mockRestore();
+  });
   it('shows totals and every finished round, leader first, without touching the game', () => {
     const history = [...first.history, result(1, [-10, 40, 20])];
     show({ ...next, round: 2, history, scores: [10, 30, 10] });

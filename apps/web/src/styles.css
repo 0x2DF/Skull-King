@@ -2467,11 +2467,135 @@ table.scores th:first-child,
 table.scores td:first-child {
   text-align: left;
 }
-table.scores tr.hit td:nth-child(7) {
+/* The finished round. Sized so that eight players fit a small phone without scrolling. */
+.round-title {
+  margin: 0 0 4px;
+  text-align: center;
+}
+.round-scores {
+  width: 420px;
+  max-width: 100%;
+  table-layout: fixed;
+  border-spacing: 0 3px;
+}
+.round-scores :is(th, td) {
+  padding: 3px 0;
+  text-align: right;
+}
+.round-scores :is(th, td):first-child {
+  padding-left: 8px;
+  text-align: left;
+}
+.round-scores :is(th, td):last-child {
+  padding-right: 8px;
+}
+.round-scores th {
+  padding-block: 0;
+  font: 700 0.85rem var(--display);
+  color: var(--gold);
+}
+.round-scores th:nth-child(2) {
+  width: 66px;
+}
+.round-scores th:nth-child(3) {
+  width: 60px;
+}
+.round-scores th:nth-child(4) {
+  width: 64px;
+}
+.round-scores td {
+  height: 44px;
+  background: rgba(18, 10, 34, 0.5);
+}
+.round-scores td:first-child {
+  border-left: 4px solid var(--bad);
+  border-radius: 10px 0 0 10px;
+}
+.round-scores .hit td:first-child {
+  border-left-color: var(--good);
+}
+.round-scores td:last-child {
+  border-radius: 0 10px 10px 0;
+  font-weight: 700;
+  font-size: 1.05rem;
+}
+.round-scores td:not(:first-child) {
+  white-space: nowrap;
+}
+.round-scores td:nth-child(3) {
+  font-weight: 700;
+  color: var(--bad);
+}
+.round-scores .hit td:nth-child(3) {
   color: var(--good);
 }
-table.scores tr.miss td:nth-child(7) {
-  color: var(--bad);
+.round-scores .me {
+  outline: 1px solid #3fb7b0;
+  border-radius: 10px;
+}
+.round-player {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.round-player .portrait {
+  width: 30px;
+  height: 30px;
+  border-width: 1px;
+}
+.round-player > span:last-child {
+  min-width: 0;
+}
+.round-name {
+  display: block;
+  overflow-wrap: anywhere;
+  font-weight: 600;
+  font-size: 0.88rem;
+  line-height: 1.15;
+}
+.round-extra {
+  display: block;
+  font-size: 0.72rem;
+  line-height: 1.2;
+  color: var(--muted);
+}
+.round-status {
+  margin: 8px 0;
+  text-align: center;
+}
+@media (max-width: 560px) {
+  .round-scores th {
+    font-size: 0.74rem;
+  }
+  .round-scores th:nth-child(2) {
+    width: 48px;
+  }
+  .round-scores td:nth-child(2) {
+    font-size: 0.9rem;
+    word-spacing: -1px;
+  }
+  .round-scores th:nth-child(3) {
+    width: 45px;
+  }
+  .round-scores th:nth-child(4) {
+    width: 50px;
+  }
+}
+@media (max-height: 620px) {
+  .round-scores {
+    border-spacing: 0 2px;
+  }
+  .round-scores td {
+    height: 35px;
+    padding-block: 0;
+  }
+  .round-player .portrait {
+    width: 26px;
+    height: 26px;
+  }
+  .round-status {
+    margin: 5px 0;
+  }
 }
 .your-move {
   color: var(--gold);
@@ -2504,11 +2628,52 @@ table.scores tr.miss td:nth-child(7) {
 .board td.miss {
   color: var(--bad);
 }
-/* Names stay put while the rounds scroll sideways. */
-.board :is(th, td):first-child {
+/* Names and totals stay put while the rounds slide sideways. */
+table.board {
+  --name: 170px;
+  border-collapse: separate;
+  border-spacing: 0;
+}
+.board :is(th, td):is(:first-child, :nth-child(2)) {
   position: sticky;
-  left: 0;
+  z-index: 1;
   background: #291a3f;
+}
+.board :is(th, td):first-child {
+  left: 0;
+  width: var(--name);
+  min-width: var(--name);
+  max-width: var(--name);
+}
+.board :is(th, td):nth-child(2) {
+  left: var(--name);
+}
+.board .player-cell {
+  display: flex;
+}
+.board .player-cell > span:last-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.slide {
+  position: relative;
+}
+.slide .scroll-x {
+  scrollbar-width: thin;
+  scrollbar-color: var(--gold-lo) rgba(18, 10, 34, 0.6);
+}
+.slide.more::after {
+  content: '';
+  position: absolute;
+  inset: 0 0 10px auto;
+  width: 34px;
+  background: linear-gradient(90deg, transparent, #241539);
+  pointer-events: none;
+}
+@media (max-width: 560px) {
+  table.board {
+    --name: 128px;
+  }
 }
 
 .card-rule {
