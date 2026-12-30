@@ -935,6 +935,7 @@ input[type='range'] {
 }
 .abandon svg,
 .card-icons-btn svg,
+.scores-btn svg,
 .pause-btn svg {
   width: 16px;
   height: 16px;
@@ -1799,6 +1800,43 @@ table.scores tr.hit td:nth-child(7) {
 table.scores tr.miss td:nth-child(7) {
   color: var(--bad);
 }
+.your-move {
+  color: var(--gold);
+  font-weight: 700;
+}
+.board-close {
+  display: block;
+  margin: 0 auto;
+}
+/* Runs out as the round's scores are about to close by themselves. */
+.board-timer {
+  height: 4px;
+  margin-top: 14px;
+  border-radius: 2px;
+  background: var(--gold);
+  transform-origin: left;
+  animation: board-timer linear forwards;
+}
+@keyframes board-timer {
+  to {
+    transform: scaleX(0);
+  }
+}
+.board abbr {
+  text-decoration: none;
+}
+.board td.hit {
+  color: var(--good);
+}
+.board td.miss {
+  color: var(--bad);
+}
+/* Names stay put while the rounds scroll sideways. */
+.board :is(th, td):first-child {
+  position: sticky;
+  left: 0;
+  background: #291a3f;
+}
 
 .ranking {
   list-style: none;
@@ -2171,6 +2209,19 @@ table.scores tr.miss td:nth-child(7) {
 @media (prefers-reduced-motion: reduce) {
   * {
     transition: none !important;
+  }
+}
+
+/* The buttons need the room more than the title does. */
+@media (max-width: 430px) {
+  .topbar {
+    grid-template-columns: 1fr auto;
+  }
+  .wordmark {
+    display: none;
+  }
+  .voyage {
+    justify-items: start;
   }
 }
 

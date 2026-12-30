@@ -119,9 +119,11 @@ describe('round summary', () => {
   const result = (round: number) => ({ round, handSize: 1, seats: [] });
   it('does not promise another round after the last one', () => {
     const last = config.handSizes.length - 1;
-    const { rerender } = render(<RoundSummary g={{ ...game, history: [result(0)] }} />);
+    const { rerender } = render(
+      <RoundSummary g={{ ...game, history: [result(0)] }} onClose={() => {}} />,
+    );
     expect(screen.getByText(/next round starts/)).toBeTruthy();
-    rerender(<RoundSummary g={{ ...game, history: [result(last)] }} />);
+    rerender(<RoundSummary g={{ ...game, history: [result(last)] }} onClose={() => {}} />);
     expect(screen.queryByText(/next round starts/)).toBeNull();
     expect(screen.getByText(/Final scores/)).toBeTruthy();
   });

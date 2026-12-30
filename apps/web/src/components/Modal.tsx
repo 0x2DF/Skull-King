@@ -6,11 +6,14 @@ const FOCUSABLE = 'button:not(:disabled), input, select, textarea, a[href]';
 export function Modal({
   label,
   onClose,
+  tapToClose = false,
   children,
 }: {
   label: string;
   /** Called on Escape; leave out for dialogs that cannot be dismissed. */
   onClose?: () => void;
+  /** Close on a click or tap anywhere, for dialogs that are only there to be read. */
+  tapToClose?: boolean;
   children: ReactNode;
 }) {
   const body = useRef<HTMLDivElement>(null);
@@ -38,7 +41,14 @@ export function Modal({
   };
 
   return (
-    <div className="modal" role="dialog" aria-modal="true" aria-label={label} onKeyDown={onKeyDown}>
+    <div
+      className="modal"
+      role="dialog"
+      aria-modal="true"
+      aria-label={label}
+      onKeyDown={onKeyDown}
+      onClick={tapToClose ? onClose : undefined}
+    >
       <div className="modal-body" ref={body} tabIndex={-1}>
         {children}
       </div>

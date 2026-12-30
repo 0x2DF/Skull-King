@@ -2,7 +2,13 @@ import { AnimatePresence } from 'framer-motion';
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
 import { resolveTrick, type GameView, type Trick } from '@skull-king/engine';
 import { NARROW, flyFrom, flyFromTop, seatColumns, seatPosition, trickGrid } from '../layout.ts';
-import { useGameKeys, useMediaQuery, useServerNow, useTrickDisplay } from '../hooks.ts';
+import {
+  useGameKeys,
+  useMediaQuery,
+  useRoundScores,
+  useServerNow,
+  useTrickDisplay,
+} from '../hooks.ts';
 import { useStore } from '../state/store.ts';
 import { CardIconsToggle, cardIconsOn } from './CardIconsToggle.tsx';
 import { CardView } from './CardView.tsx';
@@ -12,6 +18,7 @@ import { Icon } from './Icon.tsx';
 import { Modal } from './Modal.tsx';
 import { Portrait } from './Portrait.tsx';
 import { RoundSummary } from './RoundSummary.tsx';
+import { Scoreboard } from './Scoreboard.tsx';
 import { SidePanel } from './SidePanel.tsx';
 import { SoundToggle } from './SoundToggle.tsx';
 
@@ -320,6 +327,8 @@ export function Table() {
   const g = view?.game;
   const [cardIcons, setCardIcons] = useState(cardIconsOn);
   const { trick, held } = useTrickDisplay(g?.tricks ?? [], g?.round ?? 0);
+  const [roundScores, closeRoundScores] = useRoundScores(g, { held, paused: !!view?.paused });
+  const [scoreboard, setScoreboard] = useState(false);
   if (!view || !g) return null;
   const n = g.seats.length;
   const me = g.viewer === 'spectator' ? 0 : g.viewer;
@@ -357,6 +366,15 @@ export function Table() {
           {!solo && <span className="room-tag">Room {view.code}</span>}
           {solo && <PauseGame paused={view.paused} />}
           <AbandonShip code={view.code} />
+          <button
+            type="button"
+            className="btn small ghost scores-btn"
+            aria-label="Scoreboard"
+            title="Scoreboard"
+            onClick={() => setScoreboard(true)}
+          >
+            <Icon name="scores" />
+          </button>
           <CardIconsToggle on={cardIcons} onChange={setCardIcons} />
           <SoundToggle />
         </span>
@@ -390,13 +408,25 @@ export function Table() {
               {status}
             </p>
             <BidPicker g={g} />
-            {!held && <AbilityPanel g={g} />}
+            {/* Its dialogs wait for the scores to close, instead of taking focus from under them. */}
+            {!held && !roundScores && !scoreboard && <AbilityPanel g={g} />}
             <Hand held={held} />
           </div>
         </section>
         <SidePanel />
       </div>
-      {g.phase.t === 'roundEnd' && !held && !view.paused && <RoundSummary g={g} />}
+      {roundScores ? (
+        <RoundSummary
+          key={g.history.length}
+          g={g}
+          onClose={() => {
+            closeRoundScores();
+            setScoreboard(false);
+          }}
+        />
+      ) : (
+        scoreboard && <Scoreboard g={g} onClose={() => setScoreboard(false)} />
+      )}
     </div>
   );
 }

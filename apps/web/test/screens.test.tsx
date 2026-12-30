@@ -210,7 +210,7 @@ describe('Final and summary', () => {
     expect(useStore.getState().view).toBeNull();
   });
   it('shows round results with totals', () => {
-    render(<RoundSummary g={game({ phase: { t: 'roundEnd' } })} />);
+    render(<RoundSummary g={game({ phase: { t: 'roundEnd' } })} onClose={() => {}} />);
     expect(screen.getByText('Round 2 scores')).toBeTruthy();
     expect(screen.getByText('+20')).toBeTruthy();
     expect(screen.getAllByText('-10').length).toBeGreaterThan(0);
