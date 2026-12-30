@@ -12,7 +12,7 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "test": "vitest run",
-    "test:coverage": "vitest run --coverage",
+    "test:coverage": "vitest run --coverage packages/engine && vitest run --exclude \"packages/engine/**\"",
     "sim": "pnpm --filter @skull-king/sim start",
     "very-hard:update": "node packages/bots/scripts/update-very-hard.ts",
     "lan": "pnpm --filter @skull-king/web build && pnpm --filter @skull-king/server lan"
