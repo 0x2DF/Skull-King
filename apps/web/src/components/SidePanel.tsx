@@ -47,12 +47,17 @@ function ChatLine({ line }: { line: Line }) {
 export function Chat() {
   const chat = useStore((s) => s.chat);
   const send = useStore((s) => s.send);
+  const unread = useStore((s) => s.unread);
+  const readChat = useStore((s) => s.readChat);
   const [text, setText] = useState('');
   const lines = useRef<HTMLDivElement>(null);
   // Scroll the pane itself, never the page around it.
   useEffect(() => {
     if (lines.current) lines.current.scrollTop = lines.current.scrollHeight;
-  }, [chat.length]);
+  }, [chat]);
+  useEffect(() => {
+    if (unread) readChat();
+  }, [unread, readChat]);
   return (
     <div className="chat">
       <div className="lines" ref={lines} aria-live="polite">
