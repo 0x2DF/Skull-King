@@ -7,6 +7,7 @@ export function Modal({
   label,
   onClose,
   tapToClose = false,
+  className = '',
   children,
 }: {
   label: string;
@@ -14,6 +15,7 @@ export function Modal({
   onClose?: () => void;
   /** Close on a click or tap anywhere, for dialogs that are only there to be read. */
   tapToClose?: boolean;
+  className?: string;
   children: ReactNode;
 }) {
   const body = useRef<HTMLDivElement>(null);
@@ -42,7 +44,7 @@ export function Modal({
 
   return (
     <div
-      className="modal"
+      className={`modal ${className}`}
       role="dialog"
       aria-modal="true"
       aria-label={label}

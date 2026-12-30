@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { GameView } from '@skull-king/engine';
 import type { RoomView } from '@skull-king/protocol';
@@ -383,29 +383,43 @@ describe('ability and cannon prompts', () => {
       view: room({ status: 'playing', game: game({ phase, handCounts: [2, 2, 2], ...over }) }),
     });
 
+  const panel = () => render(<AbilityPanel g={useStore.getState().view!.game!} />);
+  const press = (name: string | RegExp) => fireEvent.click(screen.getByRole('button', { name }));
+  const trick = (winner: number) => ({ leader: 0, plays: [], done: true, winner });
+
   it('asks every player for a load, then waits', () => {
     at({ t: 'cannon', deadline: 0 });
-    const { unmount } = render(<AbilityPanel g={useStore.getState().view!.game!} />);
-    fireEvent.click(screen.getByText('Cannonball'));
+    const { unmount } = panel();
+    press(/^Cannonball/);
+    expect(sent).toEqual([]); // choosing is not final
+    press('Load cannonball');
     expect(sent[0]).toEqual(['cannon', { load: 'cannonball' }]);
     unmount();
     at({ t: 'cannon', deadline: 0 }, { hasLoaded: [true, false, false] });
-    render(<AbilityPanel g={useStore.getState().view!.game!} />);
+    panel();
     expect(screen.getByText(/Waiting for Bob, Cy/)).toBeTruthy();
   });
-  it('sends a Rascal wager', () => {
+  it('shows what a Rascal wager wins and loses, and sends it once confirmed', () => {
     at({ t: 'wager', actor: 0, deadline: 0 });
-    render(<AbilityPanel g={useStore.getState().view!.game!} />);
-    fireEvent.click(screen.getByText('20'));
+    panel();
+    expect(screen.getByText('Don’t bet')).toBeTruthy();
+    // A bid of 1 is worth 20, or −10 when missed by one.
+    press('Bet 20: +20 if you hit your bid, −20 if you miss. Round total +40 or −30');
+    expect(sent).toEqual([]);
+    press('Bet 20 points');
     expect(sent[0]).toEqual(['wager', { amount: 20 }]);
   });
+  it('says so when a Rascal wager can no longer be won', () => {
+    at({ t: 'wager', actor: 0, deadline: 0 }, { bids: [0, 1, 1], tricks: [trick(0)] });
+    panel();
+    expect(screen.getByText(/no longer win exactly 0/)).toBeTruthy();
+  });
   it.each([
-    [0, ['Keep', '+1']],
-    [1, ['−1', 'Keep', '+1']],
-    [2, ['−1', 'Keep', '+1']],
-    [3, ['−1', 'Keep', '+1']],
-    [4, ['−1', 'Keep']],
-  ])("limits Harry's change by the cards dealt, not those left: bid %i", (bid, enabled) => {
+    [0, ['Keep 0', 'Raise to 1']],
+    [1, ['Lower to 0', 'Keep 1', 'Raise to 2']],
+    [3, ['Lower to 2', 'Keep 3', 'Raise to 4']],
+    [4, ['Lower to 3', 'Keep 4']],
+  ])("limits Harry's change by the cards dealt, not those left: bid %i", (bid, offered) => {
     // Round 4, with two cards left in hand.
     at(
       { t: 'bidAdjust', actor: 0, deadline: 0 },
@@ -416,41 +430,103 @@ describe('ability and cannon prompts', () => {
         bids: [bid, 1, 1],
       },
     );
-    render(<AbilityPanel g={useStore.getState().view!.game!} />);
-    const buttons = ['−1', 'Keep', '+1'].map((t) => screen.getByText(t) as HTMLButtonElement);
-    expect(buttons.filter((b) => !b.disabled).map((b) => b.textContent)).toEqual(enabled);
-    fireEvent.click(screen.getByText('Keep'));
+    panel();
+    const options = within(screen.getByRole('group', { name: 'Your bid' }));
+    expect(
+      options.getAllByRole('button').map((b) => b.querySelector('strong')?.textContent),
+    ).toEqual(offered);
+    press(`Keep my bid of ${bid}`);
     expect(sent[0]).toEqual(['ability', { payload: { ability: 'harry', delta: 0 } }]);
   });
-  it('lets Rosie choose the leader, and only the actor sees a prompt', () => {
-    at({ t: 'ability', ability: 'rosie', actor: 0, deadline: 0 });
-    const { unmount } = render(<AbilityPanel g={useStore.getState().view!.game!} />);
-    fireEvent.click(screen.getByText('Cy'));
+  it("tells what each of Harry's bids still needs", () => {
+    at(
+      { t: 'bidAdjust', actor: 0, deadline: 0 },
+      {
+        config: { ...config, handSizes: [1, 2, 3, 4] },
+        round: 3,
+        bids: [2, 1, 1],
+        tricks: [trick(0), trick(1)],
+      },
+    );
+    panel();
+    press(/^Lower to 1 ?Already there: win no more tricks/);
+    press(/^Raise to 3 ?Win 2 of the last 2 tricks/);
+    press('Change my bid to 3');
+    expect(sent).toEqual([['ability', { payload: { ability: 'harry', delta: 1 } }]]);
+  });
+  it('lets Rosie choose the leader, numbering the players in playing order', () => {
+    at({ t: 'ability', ability: 'rosie', actor: 0, deadline: 0 }, { tricks: [trick(0)] });
+    const { unmount } = panel();
+    expect(screen.getByText('Lead it yourself')).toBeTruthy();
+    press('Cy, won 0 of 0, on target, plays number 3');
+    expect(sent).toEqual([]);
+    press('Ann (you), won 1 of 1, on target, plays number 2');
+    press(/^Cy/);
+    press('Let Cy lead');
     expect(sent[0]).toEqual(['ability', { payload: { ability: 'rosie', leader: 2 } }]);
     unmount();
-    at({ t: 'ability', ability: 'rosie', actor: 1, deadline: 0 });
-    render(<AbilityPanel g={useStore.getState().view!.game!} />);
-    expect(screen.getByText(/Bob is using a pirate ability/)).toBeTruthy();
   });
-  it('Bendt discards exactly two chosen cards; Juanita sees the undealt cards', () => {
+  it.each([
+    [
+      { t: 'ability', ability: 'rosie', actor: 1, deadline: 0 },
+      'Rosie: Bob is choosing who leads…',
+    ],
+    [{ t: 'wager', actor: 1, deadline: 0 }, 'Rascal: Bob is betting on their bid…'],
+  ] as const)('tells the others and spectators what is being decided', (phase, text) => {
+    for (const viewer of [0, 'spectator'] as const) {
+      at(phase, { viewer });
+      const { unmount } = panel();
+      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(screen.getByText(text)).toBeTruthy();
+      unmount();
+    }
+  });
+  it('Bendt marks the new cards and discards exactly two chosen ones', () => {
     at(
       { t: 'ability', ability: 'bendt', actor: 0, deadline: 0 },
       { hand: [1, 2, 3, 4], drawn: [3, 4] },
     );
-    const { unmount } = render(<AbilityPanel g={useStore.getState().view!.game!} />);
-    const discard = screen.getByText('Discard') as HTMLButtonElement;
-    expect(discard.disabled).toBe(true);
-    const cards = screen.getAllByRole('button').filter((b) => b.className.includes('card'));
-    fireEvent.click(cards[0] as HTMLElement);
-    fireEvent.click(cards[3] as HTMLElement);
-    fireEvent.click(discard);
-    expect(sent[0]).toEqual(['ability', { payload: { ability: 'bendt', discard: [1, 4] } }]);
+    panel();
+    const drawn = within(screen.getByRole('group', { name: 'New cards' }));
+    expect(drawn.getAllByRole('button').length).toBe(2);
+    expect((screen.getByText('Choose 2 cards to discard') as HTMLButtonElement).disabled).toBe(
+      true,
+    );
+    press('Parrot 1');
+    press('Parrot 2');
+    press('Parrot 2'); // taken back
+    expect((screen.getByText('Choose 1 more card') as HTMLButtonElement).disabled).toBe(true);
+    press('Parrot 4');
+    press('Parrot 3'); // a third is ignored
+    press('Discard Parrot 1 and Parrot 4');
+    expect(sent).toEqual([['ability', { payload: { ability: 'bendt', discard: [1, 4] } }]]);
+  });
+  it('Juanita groups the undealt cards and gives the rule of a special one', () => {
+    at(
+      { t: 'ability', ability: 'juanita', actor: 0, deadline: 0 },
+      { peek: [10, 11, 20, 57, 58, 68] },
+    );
+    panel();
+    const specials = within(screen.getByRole('group', { name: 'Special cards' }));
+    expect(specials.getAllByRole('button').map((b) => b.getAttribute('aria-label'))).toEqual([
+      'Skull King',
+      'Escape, 2 cards',
+    ]);
+    expect(screen.getByLabelText('Chest 6')).toBeTruthy();
+    press('Skull King');
+    expect(screen.getByText(/Beats numbers and pirates/)).toBeTruthy();
+    press('Done');
+    expect(sent[0]).toEqual(['ability', { payload: { ability: 'juanita' } }]);
+  });
+  it('warns inside the dialog when time is running out', () => {
+    const hurry = () => document.querySelector('.skill-time.hurry') !== null;
+    at({ t: 'wager', actor: 0, deadline: Date.now() + 15000 });
+    const { unmount } = panel();
+    expect(hurry()).toBe(false);
     unmount();
-    at({ t: 'ability', ability: 'juanita', actor: 0, deadline: 0 }, { peek: [10, 11] });
-    render(<AbilityPanel g={useStore.getState().view!.game!} />);
-    expect(screen.getAllByRole('img').length).toBeGreaterThanOrEqual(2);
-    fireEvent.click(screen.getByText('Done'));
-    expect(sent[1]).toEqual(['ability', { payload: { ability: 'juanita' } }]);
+    at({ t: 'wager', actor: 0, deadline: Date.now() + 3000 });
+    panel();
+    expect(hurry()).toBe(true);
   });
 });
 

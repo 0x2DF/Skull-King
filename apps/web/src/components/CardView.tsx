@@ -12,6 +12,8 @@ interface Props {
   dimmed?: boolean;
   highlight?: boolean;
   onClick?: () => void;
+  /** For a card that is switched on and off by `onClick`. */
+  pressed?: boolean;
   /** Where the card flies in from, as an offset in px. */
   from?: { x: number; y: number };
   small?: boolean;
@@ -28,6 +30,7 @@ export function CardView({
   dimmed,
   highlight,
   onClick,
+  pressed,
   from,
   small,
   tag,
@@ -68,6 +71,7 @@ export function CardView({
         data-glow={glow}
         aria-label={label}
         aria-disabled={dimmed || undefined}
+        aria-pressed={pressed}
         onClick={onClick}
         {...holding}
         layout
