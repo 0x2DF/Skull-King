@@ -21,3 +21,8 @@ Skull-King-apk/**/*.jks
 # Music: the sources and the compressed copies (pnpm --filter @skull-king/assets audio)
 /audio/
 /apps/web/public/audio/
+
+# Local notes: planning, mockups, Claude rules
+/docs/improvement-plan.md
+/docs/mockups/
+/CLAUDE.local.md
