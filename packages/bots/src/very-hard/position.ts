@@ -1,6 +1,7 @@
 import {
   buildDeck,
   cardKind,
+  tricksWonBy,
   type CardId,
   type GameView,
   type PlayedCard,
@@ -106,7 +107,7 @@ export class Recall {
       cannonball: view.loads.map((l) => l === 'cannonball'),
       changed: bids.map((b, s) => (this.bids ? b - (this.bids[s] as number) : 0)),
       wagers: view.wagers,
-      won: view.seats.map((_, s) => done.filter((t) => t.winner === s).length),
+      won: view.seats.map((_, s) => tricksWonBy(done, s)),
       hand: view.hand.slice().sort((a, b) => a - b),
       tricks: done,
       plays: current?.plays ?? [],

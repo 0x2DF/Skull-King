@@ -1,5 +1,6 @@
-import { cardKind } from './cards.ts';
-import { effectiveTrick } from './trick.ts';
+import { cardKind, cursedCard } from './cards.ts';
+import { tricksWonBy } from './effects.ts';
+import { destroyedPlay, effectiveTrick, isReversed } from './trick.ts';
 import type {
   BonusItem,
   GameConfig,
@@ -31,12 +32,15 @@ export function trickBonuses(trick: Trick, index: number): BonusItem[] {
   const w = eff[winnerPlay];
   const items: BonusItem[] = [];
 
-  for (const p of trick.plays) {
+  const destroyed = destroyedPlay(trick.plays);
+  trick.plays.forEach((p, i) => {
     const k = cardKind(p.card);
-    if (k.kind === 'number' && k.value === 14) {
+    if (k.kind === 'number' && k.value === 14 && i !== destroyed) {
       items.push({ kind: 'fourteen', points: k.suit === 'roger' ? 20 : 10, trick: index });
     }
-  }
+  });
+  // In the Nethersea nobody is captured the way the bonuses mean.
+  if (isReversed(trick.plays)) return items;
   if (w?.kind === 'pirate') {
     for (const e of eff) {
       if (e.kind === 'mermaid') items.push({ kind: 'mermaidByPirate', points: 20, trick: index });
@@ -48,6 +52,10 @@ export function trickBonuses(trick: Trick, index: number): BonusItem[] {
   } else if (w?.kind === 'mermaid') {
     if (eff.some((e) => e.kind === 'skullKing')) {
       items.push({ kind: 'skullKingByMermaid', points: 40, trick: index });
+    }
+  } else if (w?.kind === 'shipsRat') {
+    if (eff.some((e) => e.kind === 'skullKing')) {
+      items.push({ kind: 'skullKingByRat', points: 40, trick: index });
     }
   }
   return items;
@@ -77,6 +85,8 @@ export interface ScoreOptions {
  * Score a finished round. Bonuses count only if the bid was made (classic) or scale with the
  * hit (Rascal: all on a direct hit, half on a glancing blow, none on a miss). Loot alliances
  * need both players to have hit their bid exactly. A Rascal wager is won or lost on an exact bid.
+ * Whoever played the Message in a Bottle loses nothing for a miss by one: no classic loss, a
+ * Cannonball counts as Grapeshot, and a wager is handed back.
  */
 export function scoreRound(
   round: number,
@@ -86,8 +96,10 @@ export function scoreRound(
   opts: ScoreOptions = {},
 ): RoundResult {
   const rascal = opts.scoring === 'rascal';
-  const won = bids.map((_, seat) => tricks.filter((t) => t.winner === seat).length);
+  const won = bids.map((_, seat) => tricksWonBy(tricks, seat));
   const exact = bids.map((b, seat) => b === won[seat]);
+  const BOTTLE = cursedCard('bottle');
+  const bottle = tricks.flatMap((t) => t.plays).find((p) => p.card === BOTTLE)?.seat;
 
   const earned: BonusItem[][] = bids.map((_, seat) =>
     tricks.flatMap((t, i) => (t.winner === seat ? trickBonuses(t, i) : [])),
@@ -103,26 +115,34 @@ export function scoreRound(
   const seats: RoundSeatResult[] = bids.map((bid, seat) => {
     const w = won[seat] as number;
     const miss = Math.abs(w - bid);
+    const spared = seat === bottle && miss === 1;
     const items = earned[seat] as BonusItem[];
     const sum = items.reduce((s, b) => s + b.points, 0);
     let base: number;
     let bonus: number;
     let kept: BonusItem[];
     if (rascal) {
-      const load = opts.loads?.[seat] ?? 'grapeshot';
+      const load = spared ? 'grapeshot' : (opts.loads?.[seat] ?? 'grapeshot');
       base = rascalBase(bid, w, handSize, load);
       const full = miss === 0;
       const half = miss === 1 && load === 'grapeshot';
       bonus = full ? sum : half ? sum / 2 : 0;
       kept = full || half ? items : [];
     } else {
-      base = baseScore(bid, w, handSize);
+      base = spared ? 0 : baseScore(bid, w, handSize);
       bonus = miss === 0 ? sum : 0;
       kept = miss === 0 ? items : [];
     }
     const stake = opts.wagers?.[seat] ?? 0;
-    const wager = miss === 0 || stake === 0 ? stake : -stake;
-    return { bid, won: w, base, bonus, wager, total: base + bonus + wager, bonuses: kept };
+    const wager = miss === 0 || stake === 0 ? stake : spared ? 0 : -stake;
+    const total = base + bonus + wager;
+    // Under Rascal scoring, Grapeshot already pays half and only a wager is left to save.
+    const helped =
+      spared && (!rascal || stake > 0 || (opts.loads?.[seat] ?? 'grapeshot') === 'cannonball');
+    return {
+      ...{ bid, won: w, base, bonus, wager, total, bonuses: kept },
+      ...(helped && { bottle: true as const }),
+    };
   });
   return { round, handSize, seats };
 }

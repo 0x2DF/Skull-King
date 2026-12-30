@@ -1,5 +1,12 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { HAND_SIZE_PRESETS, type HandSizePreset } from '@skull-king/engine';
+import {
+  CURSED_CARDS,
+  cursedCard,
+  cursedSeas,
+  HAND_SIZE_PRESETS,
+  type CursedCard,
+  type HandSizePreset,
+} from '@skull-king/engine';
 import {
   AVATARS,
   BOT_LEVELS,
@@ -7,7 +14,7 @@ import {
   type BotLevel,
   type RoomConfig,
 } from '@skull-king/protocol';
-import { artUrl } from '../cards.ts';
+import { artUrl, CURSED_NAMES } from '../cards.ts';
 import { useMediaQuery } from '../hooks.ts';
 import { LOBBY_NARROW } from '../layout.ts';
 import { useInviteLink } from '../net/lan.ts';
@@ -104,39 +111,59 @@ const SPECIAL_CARDS = [
   { key: 'whale', name: 'White Whale', art: 74 },
 ] as const;
 
-/** The optional cards as their own art, washed green when in the deck and red when left out. */
-function SpecialCards({
+const CURSED_SEAS = CURSED_CARDS.map((key) => ({
+  key,
+  name: CURSED_NAMES[key],
+  art: cursedCard(key),
+}));
+
+/** As many cards as fit in the picture of a switch. */
+const FANNED = 5;
+
+/**
+ * A set of optional cards as their own art, washed green when in the deck and red when left out,
+ * under one switch for them all.
+ */
+function CardSet<K extends string>({
+  label,
+  set,
   cards,
   disabled,
   onChange,
 }: {
-  cards: RoomConfig['cards'];
+  label: string;
+  set: readonly { key: K; name: string; art: number }[];
+  cards: Partial<Record<K, boolean>>;
   disabled: boolean;
-  onChange: (cards: RoomConfig['cards']) => void;
+  onChange: (cards: Record<K, boolean>) => void;
 }) {
-  const count = SPECIAL_CARDS.filter((c) => cards[c.key]).length;
-  const all = count === SPECIAL_CARDS.length;
+  const count = set.filter((c) => cards[c.key]).length;
+  const all = count === set.length;
+  const choose = (on: (key: K) => boolean) =>
+    onChange(Object.fromEntries(set.map((c) => [c.key, on(c.key)])) as Record<K, boolean>);
   return (
     <>
       <Switch
-        label="All special cards"
-        about={`${count} of ${SPECIAL_CARDS.length} in the deck`}
-        art={SPECIAL_CARDS.map((c) => c.art)}
+        label={label}
+        about={`${count} of ${set.length} in the deck`}
+        art={set.slice(0, FANNED).map((c) => c.art)}
         checked={all}
         mixed={count > 0 && !all}
         disabled={disabled}
-        onChange={(on) => onChange({ tigress: on, loot: on, kraken: on, whale: on })}
+        onChange={(on) => choose(() => on)}
       />
       <div className="special-cards">
-        {SPECIAL_CARDS.map((c) => (
+        {set.map((c) => (
           <label key={c.key} className="special-card">
             <input
               type="checkbox"
               className="visually-hidden"
               aria-label={c.name}
-              checked={cards[c.key]}
+              checked={cards[c.key] ?? false}
               disabled={disabled}
-              onChange={(e) => onChange({ ...cards, [c.key]: e.target.checked })}
+              onChange={(e) =>
+                choose((key) => (key === c.key ? e.target.checked : (cards[key] ?? false)))
+              }
             />
             <span className="special-art">
               <img src={artUrl(c.art)} alt="" />
@@ -428,6 +455,8 @@ export function Lobby() {
   const set = (patch: Partial<RoomConfig>) =>
     send('setConfig', { config: { ...view.config, ...patch } });
   const t = view.config.timeouts;
+  // Missing in a room set up before there were any.
+  const cursed = view.config.cursed ?? cursedSeas(false);
   const ready = view.members.find((m) => m.id === view.you.id)?.ready ?? false;
   const rounds = presetOf(view.config.handSizes);
   const waitingOn = view.members.filter((m) => m.id !== view.you.id && !m.ready);
@@ -623,7 +652,9 @@ export function Lobby() {
               title="Special cards"
               note={`${Object.values(view.config.cards).filter(Boolean).length} of 4 cards, abilities ${view.config.pirateAbilities ? 'on' : 'off'}`}
             >
-              <SpecialCards
+              <CardSet
+                label="All special cards"
+                set={SPECIAL_CARDS}
                 cards={view.config.cards}
                 disabled={!host}
                 onChange={(cards) => set({ cards })}
@@ -635,6 +666,18 @@ export function Lobby() {
                 checked={view.config.pirateAbilities}
                 disabled={!host}
                 onChange={(pirateAbilities) => set({ pirateAbilities })}
+              />
+            </Group>
+            <Group
+              title="Cursed Seas"
+              note={`${CURSED_CARDS.filter((c) => cursed[c]).length} of ${CURSED_CARDS.length} cards`}
+            >
+              <CardSet<CursedCard>
+                label="All Cursed Seas cards"
+                set={CURSED_SEAS}
+                cards={cursed}
+                disabled={!host}
+                onChange={(cursed) => set({ cursed })}
               />
             </Group>
             <Group title="Scoring" note={view.config.scoring === 'rascal' ? 'Rascal' : 'Classic'}>

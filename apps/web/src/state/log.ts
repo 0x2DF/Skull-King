@@ -1,5 +1,5 @@
-import { cardLabel } from '../cards.ts';
-import type { CardId, GameEvent } from '@skull-king/engine';
+import { CURSED_NAMES, cardLabel, SUIT_NAME } from '../cards.ts';
+import { playedFaceDown, type CardId, type GameEvent } from '@skull-king/engine';
 import type { Avatar, Member, WireEvent } from '@skull-king/protocol';
 
 interface Names {
@@ -89,6 +89,16 @@ export function describeEvent(view: Names, e: WireEvent | GameEvent): LogEntry |
   return entry && { round: view.game?.round, ...entry };
 }
 
+/** All the lines of an event: turning over the face-down cards of a trick gives one for each. */
+export function describeAll(view: Names, e: WireEvent | GameEvent): LogEntry[] {
+  if (e.e !== 'cardsRevealed') return [describeEvent(view, e)].filter((x) => x !== null);
+  return e.plays.flatMap((p, i) => {
+    if (!playedFaceDown(e.plays, i)) return [];
+    const line = describeEvent(view, { ...p, e: 'cardPlayed' });
+    return line ? [{ ...line, trick: view.game?.tricks ? e.trick : line.trick }] : [];
+  });
+}
+
 function describe(view: Names, e: WireEvent | GameEvent): LogEntry | null {
   const member = ({ id, name, avatar }: Member): LogPart => ({ player: { id, name, avatar } });
   const name = (seat: number | null): LogPart => {
@@ -127,6 +137,44 @@ function describe(view: Names, e: WireEvent | GameEvent): LogEntry | null {
       const who = name(e.winner);
       return { kind: 'win', trick: e.trick, who, parts: [who, ' won the trick'] };
     }
+    case 'suitNamed':
+      return { parts: [name(e.seat), ` names ${SUIT_NAME[e.suit]} as the suit to follow`] };
+    case 'playerChosen': {
+      const did = {
+        lookout: ' looks at a card of ',
+        siren: ' has the Siren call ',
+        underTheTable: ' offers a swap to ',
+      }[e.card];
+      return { parts: [name(e.seat), did, name(e.target)] };
+    }
+    // The next two are only ever sent to the player they are about.
+    case 'cardSeen':
+      return {
+        parts: [name(e.seat), ' saw ', { card: e.card }, ' in the hand of ', name(e.target)],
+      };
+    case 'ownSwap':
+      return {
+        parts: [name(e.seat), ' gave ', { card: e.gave }, ' and got ', { card: e.got }],
+      };
+    case 'cardsSwapped':
+      return { parts: [name(e.seat), ' and ', name(e.target), ' swapped a card'] };
+    case 'cardDestroyed':
+      return { parts: ['The Powder Keg destroys ', { card: e.card }, ' of ', name(e.seat)] };
+    case 'trickDoubled':
+      return { parts: ['The Hydra makes it two tricks for ', name(e.seat)] };
+    case 'trickStolen':
+      return {
+        parts: [
+          `The Ghost Ship takes trick ${e.trick + 1} from `,
+          name(e.from),
+          ' to ',
+          name(e.seat),
+        ],
+      };
+    case 'handsPassed':
+      return { parts: ['The Maelstrom passes every hand to the left'] };
+    case 'bidsPassed':
+      return perSeat(`Bids after ${CURSED_NAMES.ledger}`, e.bids);
     case 'roundScored': {
       const totals = e.result.seats.map((s) => `${s.total >= 0 ? '+' : ''}${s.total}`);
       return { kind: 'scores', ...perSeat('Scores', totals) };

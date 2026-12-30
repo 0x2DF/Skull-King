@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
   cardKind,
+  choiceTargets,
   createGame,
+  cursedSeas,
   defaultConfig,
   isError,
   legalPlays,
@@ -105,14 +107,19 @@ describe('client event reducer', () => {
   });
 
   it('stays in sync with the server through games using every card and rule', () => {
-    for (const [n, seed, rascal] of [
-      [4, 'full-a', true],
-      [5, 'full-b', false],
-      [3, 'full-c', true],
+    const seenAll = new Set<string>();
+    for (const [n, seed, rascal, cursed] of [
+      [4, 'full-a', true, false],
+      [5, 'full-b', false, false],
+      [3, 'full-c', true, false],
+      ...[3, 4, 5, 6, 7, 8, 3, 4, 5, 6].map(
+        (players, i) => [players, `cursed-${i}`, i % 2 === 0, true] as const,
+      ),
     ] as const) {
       const config = {
         ...defaultConfig(n),
-        handSizes: [3, 4, 5],
+        handSizes: cursed ? [6, 8, 9] : [3, 4, 5],
+        cursed: cursedSeas(cursed),
         cards: { tigress: true, loot: true, kraken: true, whale: true },
         pirateAbilities: true,
         scoring: rascal ? ('rascal' as const) : ('classic' as const),
@@ -133,6 +140,7 @@ describe('client event reducer', () => {
         if ('error' in r) throw new Error(`${a.t}: ${r.error.message}`);
         state = r.state;
         r.events.forEach((e) => {
+          seenAll.add(e.e);
           for (let s = 0; s < n; s++) views[s] = applyEvent(views[s] as RoomView, toWire(e, s));
         });
         const allBid = state.bids.every((b) => b !== null);
@@ -147,7 +155,7 @@ describe('client event reducer', () => {
       };
       step({ t: 'start', now: 0 });
       const seen = new Set<string>();
-      for (let guard = 0; state.phase.t !== 'gameOver' && guard < 2000; guard++) {
+      for (let guard = 0; state.phase.t !== 'gameOver' && guard < 4000; guard++) {
         const p = state.phase;
         seen.add(p.t === 'ability' ? p.ability : p.t);
         const size = state.config.handSizes[state.round] as number;
@@ -163,6 +171,25 @@ describe('client event reducer', () => {
           const as =
             cardKind(card).kind === 'tigress' ? (pick(2) ? 'pirate' : 'escape') : undefined;
           step({ t: 'play', seat: p.turn, card, ...(as && { as }), now: 0 });
+        } else if (p.t === 'choice') {
+          if (p.card === 'navigator') {
+            const suit = (['parrot', 'chest', 'map', 'roger'] as const)[pick(4)] as 'map';
+            step({ t: 'choose', seat: p.actor, payload: { choice: 'navigator', suit }, now: 0 });
+            continue;
+          }
+          const counts = state.hands.map((h) => h.length);
+          const targets = choiceTargets(p.card, p.actor, counts, state.tricks.at(-1)!.plays);
+          const target = targets[pick(targets.length)] as number;
+          step({ t: 'choose', seat: p.actor, payload: { choice: p.card, target }, now: 0 });
+        } else if (p.t === 'look') {
+          if (pick(2)) step({ t: 'resume', now: 0 });
+          step({ t: 'choose', seat: p.actor, payload: { choice: 'look' }, now: 0 });
+        } else if (p.t === 'swap') {
+          for (const seat of [p.target, p.actor]) {
+            const card = state.hands[seat]?.[pick(state.hands[seat].length)] as number;
+            step({ t: 'choose', seat, payload: { choice: 'swap', card }, now: 0 });
+            if (seat === p.target) step({ t: 'resume', now: 0 });
+          }
         } else if (p.t === 'wager') {
           step({ t: 'wager', seat: p.actor, amount: ([0, 10, 20] as const)[pick(3)] as 0, now: 0 });
         } else if (p.t === 'bidAdjust') {
@@ -189,6 +216,10 @@ describe('client event reducer', () => {
       expect(state.phase.t).toBe('gameOver');
       expect(seen.has('cannon')).toBe(rascal);
     }
+    for (const e of ['cardsRevealed', 'cardSeen', 'ownSwap', 'trickDoubled', 'trickStolen'])
+      expect(seenAll).toContain(e);
+    for (const e of ['suitNamed', 'handReceived', 'bidsPassed', 'cardDestroyed'])
+      expect(seenAll).toContain(e);
   });
 
   it('applies room events', () => {

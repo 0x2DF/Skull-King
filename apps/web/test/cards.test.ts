@@ -14,7 +14,7 @@ describe('card art mapping', () => {
         `art ${art}`,
       ).toBe(true);
     }
-    expect(seen.size).toBe(74);
+    expect(seen.size).toBe(87);
     expect(existsSync(new URL('../public/cards/0.webp', import.meta.url))).toBe(true);
   });
   it('maps named cards to the reference art ids', () => {

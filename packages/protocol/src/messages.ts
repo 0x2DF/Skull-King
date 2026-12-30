@@ -1,3 +1,4 @@
+import { CURSED_CARDS, FULL_DECK_SIZE, type CursedCard } from '@skull-king/engine';
 import { z } from 'zod';
 
 export const PROTOCOL_VERSION = 1;
@@ -30,7 +31,15 @@ const code = z
   .toUpperCase()
   .regex(new RegExp(`^[${ROOM_CODE_ALPHABET}]{${ROOM_CODE_LENGTH}}$`));
 const seat = z.number().int().min(0).max(7);
-const cardId = z.number().int().min(1).max(74);
+const cardId = z.number().int().min(1).max(FULL_DECK_SIZE);
+
+/** The Cursed Seas cards. All optional: settings saved before a card existed don't name it. */
+const cursedSchema = z.strictObject(
+  Object.fromEntries(CURSED_CARDS.map((card) => [card, z.boolean().optional()])) as Record<
+    CursedCard,
+    z.ZodOptional<z.ZodBoolean>
+  >,
+);
 
 /** Room settings the host can change. `handSizes` defaults from the player count at start. */
 export const roomConfigSchema = z.strictObject({
@@ -42,6 +51,7 @@ export const roomConfigSchema = z.strictObject({
     kraken: z.boolean(),
     whale: z.boolean(),
   }),
+  cursed: cursedSchema.optional(),
   pirateAbilities: z.boolean(),
   cannon: z.boolean(),
   /** Bots taunt the table in chat. Not a game rule: the engine never sees it. */
@@ -69,6 +79,18 @@ export const abilityPayloadSchema = z.discriminatedUnion('ability', [
   }),
 ]);
 
+export const choicePayloadSchema = z.discriminatedUnion('choice', [
+  z.strictObject({
+    choice: z.literal('navigator'),
+    suit: z.enum(['parrot', 'chest', 'map', 'roger']),
+  }),
+  z.strictObject({ choice: z.literal('lookout'), target: seat }),
+  z.strictObject({ choice: z.literal('siren'), target: seat }),
+  z.strictObject({ choice: z.literal('underTheTable'), target: seat }),
+  z.strictObject({ choice: z.literal('look') }),
+  z.strictObject({ choice: z.literal('swap'), card: cardId }),
+]);
+
 const env = <T extends string, P extends z.ZodType>(type: T, payload: P) =>
   z.strictObject({
     v: z.literal(PROTOCOL_VERSION),
@@ -93,6 +115,7 @@ export const clientMessageSchema = z.discriminatedUnion('type', [
   env('wager', z.strictObject({ amount: z.union([z.literal(0), z.literal(10), z.literal(20)]) })),
   env('play', z.strictObject({ card: cardId, as: z.enum(['pirate', 'escape']).optional() })),
   env('ability', z.strictObject({ payload: abilityPayloadSchema })),
+  env('choose', z.strictObject({ payload: choicePayloadSchema })),
   env('chat', z.strictObject({ text: z.string().trim().min(1).max(MAX_CHAT_LENGTH) })),
   env('mute', z.strictObject({ playerId: z.string().max(64), muted: z.boolean() })),
   env('kick', z.strictObject({ playerId: z.string().max(64) })),

@@ -1,5 +1,5 @@
 import type { GameView } from '@skull-king/engine';
-import { SCOREBOARD_MS } from '../hooks.ts';
+import { SCOREBOARD_MS, seatDeadline } from '../hooks.ts';
 import { useStore } from '../state/store.ts';
 import { Modal } from './Modal.tsx';
 import { Portrait } from './Portrait.tsx';
@@ -20,6 +20,11 @@ export function yourMove(g: GameView): string | null {
     case 'wager':
     case 'bidAdjust':
       return p.actor === me ? 'Your pirate’s skill is waiting!' : null;
+    case 'choice':
+    case 'look':
+      return p.actor === me ? 'Your card is waiting for a choice!' : null;
+    case 'swap':
+      return seatDeadline(g, me) !== null ? 'Time to pick a card to swap!' : null;
     default:
       return null;
   }
@@ -60,11 +65,12 @@ export function RoundSummary({ g, onClose }: { g: GameView; onClose: () => void 
                   <span>
                     <span className="round-name">{name}</span>
                     {/* What the round's points hold besides the bid itself. */}
-                    {(s.bonus !== 0 || s.wager !== 0) && (
+                    {(s.bonus !== 0 || s.wager !== 0 || s.bottle) && (
                       <span className="round-extra">
                         {[
                           s.bonus !== 0 && `bonus ${signed(s.bonus)}`,
                           s.wager !== 0 && `wager ${signed(s.wager)}`,
+                          s.bottle && 'saved by a Message in a Bottle',
                         ]
                           .filter(Boolean)
                           .join(' · ')}

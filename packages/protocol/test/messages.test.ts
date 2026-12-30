@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { cursedSeas } from '@skull-king/engine';
 import { parseClientMessage, ROOM_CODE_ALPHABET } from '../src/index.ts';
 
 const msg = (type: string, payload: unknown, extra: object = {}) =>
@@ -12,7 +13,31 @@ describe('parseClientMessage', () => {
     expect(
       parseClientMessage(msg('ability', { payload: { ability: 'harry', delta: -1 } }))?.type,
     ).toBe('ability');
+    for (const payload of [
+      { choice: 'navigator', suit: 'map' },
+      { choice: 'siren', target: 2 },
+      { choice: 'look' },
+      { choice: 'swap', card: 87 },
+    ])
+      expect(parseClientMessage(msg('choose', { payload }))?.type).toBe('choose');
     expect(parseClientMessage(msg('start', {}, { seq: 3 }))?.seq).toBe(3);
+  });
+  it('accepts room settings with, without and with only some Cursed Seas cards', () => {
+    const config = {
+      scoring: 'classic',
+      cards: { tigress: true, loot: true, kraken: true, whale: true },
+      pirateAbilities: true,
+      cannon: false,
+      timeouts: { bidMs: 30_000, playMs: 20_000, abilityMs: 20_000 },
+    };
+    const parse = (cursed?: object) =>
+      parseClientMessage(msg('setConfig', { config: { ...config, ...(cursed && { cursed }) } }));
+    expect(parse()?.type).toBe('setConfig');
+    expect(parse(cursedSeas(true))?.type).toBe('setConfig');
+    const some = parse({ hydra: true });
+    expect(some?.type === 'setConfig' && some.payload.config.cursed).toEqual({ hydra: true });
+    expect(parse({ hydra: 'yes' })).toBeNull();
+    expect(parse({ parrot: true })).toBeNull();
   });
   it('normalises names and room codes', () => {
     const m = parseClientMessage(msg('joinRoom', { code: ' abcde ', name: '  Ann ' }));
@@ -25,11 +50,13 @@ describe('parseClientMessage', () => {
     ['extra payload field', msg('bid', { n: 1, seat: 2 })],
     ['extra envelope field', msg('ping', {}, { admin: true })],
     ['bad bid', msg('bid', { n: -1 })],
-    ['bad card id', msg('play', { card: 75 })],
+    ['bad card id', msg('play', { card: 88 })],
     ['confusable room code', msg('joinRoom', { code: 'ABCD0', name: 'x' })],
     ['empty name', msg('joinRoom', { code: 'ABCDE', name: '   ' })],
     ['long name', msg('createRoom', { name: 'x'.repeat(21) })],
     ['long chat', msg('chat', { text: 'x'.repeat(201) })],
+    ['bad choice', msg('choose', { payload: { choice: 'navigator', suit: 'gold' } })],
+    ['choice with too much', msg('choose', { payload: { choice: 'look', card: 3 } })],
     ['bad wager', msg('wager', { amount: 5 })],
     ['array', '[]'],
   ])('rejects %s', (_label, raw) => {

@@ -1,10 +1,14 @@
 import {
   cardKind,
+  cursedCard,
+  isCursed,
   type CardId,
   type CardKind,
+  type CursedCard,
   type GameConfig,
   type Suit,
 } from '@skull-king/engine';
+import { CURSED_NAMES } from './cards.ts';
 import type { SpecialKind } from './components/cardFaces.tsx';
 
 export interface CardRule {
@@ -16,13 +20,24 @@ export interface CardRule {
   art: number[];
   effect: string;
   /** The room setting that adds the card or skill; rows without one are always in. */
-  option?: keyof GameConfig['cards'] | 'pirateAbilities';
+  option?: keyof GameConfig['cards'] | 'pirateAbilities' | CursedCard;
 }
 
 const suit = (s: Suit): CardKind => ({ kind: 'number', suit: s, value: 14 });
 const COLOUR =
   'Numbers 1 to 14. Follow this suit if it was led and you can. The highest card of the led suit ' +
   'wins, unless a Jolly Roger or a special card beats it. Capturing the 14: +10.';
+
+const cursed = (kind: CursedCard, effect: string): CardRule => ({
+  id: kind,
+  name: CURSED_NAMES[kind],
+  kind: { kind },
+  art: [cursedCard(kind)],
+  option: kind,
+  effect,
+});
+/** All but two of these are played like an Escape, on top of what they do. */
+const LOSES = 'Otherwise it is an Escape.';
 
 export const CARD_RULES: CardRule[] = [
   { id: 'parrot', name: 'Parrot', kind: suit('parrot'), art: [37], effect: COLOUR },
@@ -100,6 +115,57 @@ export const CARD_RULES: CardRule[] = [
       'Special cards turn into Escapes and the highest number of any suit wins. With no numbers, ' +
       'nobody wins and the Whale’s player leads next.',
   },
+  cursed('lookout', `Secretly see one random card in another player’s hand. ${LOSES}`),
+  cursed(
+    'navigator',
+    'If it leads, you name the suit everyone must follow. It wins if nobody plays a number of ' +
+      `that suit, a Jolly Roger or a character. ${LOSES}`,
+  ),
+  cursed(
+    'fogBank',
+    'Everyone after you plays any card face down, whatever suit was led. All are turned over at ' +
+      `the end of the trick. A face-down card can’t ask its player for a choice. ${LOSES}`,
+  ),
+  cursed(
+    'siren',
+    `Choose a player who hasn’t played yet. On their turn they play a random legal card. ${LOSES}`,
+  ),
+  cursed(
+    'underTheTable',
+    `Choose a player. You each secretly pick a card from your hand, then swap them. ${LOSES}`,
+  ),
+  cursed(
+    'powderKeg',
+    'Destroys the highest number in the trick, and the next best card wins. A destroyed 14 pays ' +
+      `no bonus. ${LOSES}`,
+  ),
+  cursed(
+    'nethersea',
+    'Turns this trick upside down: low beats high, other suits beat the led one and all beat ' +
+      'Jolly Roger, Escapes beat numbers, and numbers beat characters. It can never win itself.',
+  ),
+  cursed(
+    'shipsRat',
+    'Loses to everything but the Skull King. +40 for capturing him. If a mermaid is in the trick ' +
+      'too, she wins.',
+  ),
+  cursed('hydra', `This trick counts as two for whoever wins it. ${LOSES}`),
+  cursed(
+    'ghostShip',
+    `The trick before this one goes to the winner of this one. Bonuses stay put. ${LOSES}`,
+  ),
+  cursed(
+    'maelstrom',
+    `After the trick, everyone passes their hand to the left. Bids stay put. ${LOSES}`,
+  ),
+  cursed(
+    'ledger',
+    `After the trick, everyone passes their bid to the player on their right. ${LOSES}`,
+  ),
+  cursed(
+    'bottle',
+    `If you miss your bid by exactly one this round, you lose no points for it. ${LOSES}`,
+  ),
 ];
 
 const skill = (id: CardRule['id'], name: string, art: number, effect: string): CardRule => ({
@@ -132,14 +198,21 @@ export function ruleOf(card: CardId): { rule: CardRule; skill?: CardRule | undef
     : { rule };
 }
 
+type RuleConfig = Pick<GameConfig, 'cards' | 'cursed' | 'pirateAbilities'>;
+
 /** Whether the room has switched this off. With no room to ask, nothing is. */
-export const isOff = (
-  { option }: CardRule,
-  config: Pick<GameConfig, 'cards' | 'pirateAbilities'> | undefined,
-): boolean =>
-  !!config &&
-  !!option &&
-  !(option === 'pirateAbilities' ? config.pirateAbilities : config.cards[option]);
+export const isOff = ({ option }: CardRule, config: RuleConfig | undefined): boolean => {
+  if (!config || !option) return false;
+  if (option === 'pirateAbilities') return !config.pirateAbilities;
+  return !(isCursed(option) ? config.cursed?.[option] : config.cards[option]);
+};
+
+/**
+ * The rows to list in a room. Cursed Seas cards that are off are left out: there are too many to
+ * list as "not in this game" like the others.
+ */
+export const listed = (rules: CardRule[], config: RuleConfig | undefined): CardRule[] =>
+  rules.filter((r) => !(r.kind && isCursed(r.kind.kind) && isOff(r, config)));
 
 const plain = (s: string) =>
   s
@@ -148,10 +221,10 @@ const plain = (s: string) =>
     .replace(/’/g, "'")
     .toLowerCase();
 /** Every row that has all the words of `query` in its name or effect; names first. */
-export function searchRules(query: string): CardRule[] {
+export function searchRules(query: string, config?: RuleConfig): CardRule[] {
   const words = plain(query).split(/\s+/).filter(Boolean);
   const has = (text: string) => words.every((w) => plain(text).includes(w));
-  const all = [...CARD_RULES, ...PIRATE_SKILLS];
+  const all = listed([...CARD_RULES, ...PIRATE_SKILLS], config);
   const named = all.filter((r) => has(r.name));
   return [...named, ...all.filter((r) => !named.includes(r) && has(`${r.name} ${r.effect}`))];
 }

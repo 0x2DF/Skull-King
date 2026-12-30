@@ -1,4 +1,12 @@
-import type { AbilityPayload, Action, CardId, GameView, Load } from '@skull-king/engine';
+import type {
+  AbilityPayload,
+  Action,
+  CardId,
+  ChoiceCard,
+  ChoicePayload,
+  GameView,
+  Load,
+} from '@skull-king/engine';
 
 /** The difficulties a host can pick in the lobby, easiest first. */
 export type BotLevel = 'easy' | 'medium' | 'hard' | 'veryHard';
@@ -14,7 +22,8 @@ export type BotMove =
   | { t: 'cannon'; load: Load }
   | { t: 'wager'; amount: 0 | 10 | 20 }
   | { t: 'play'; card: CardId; as?: 'pirate' | 'escape' }
-  | { t: 'ability'; payload: AbilityPayload };
+  | { t: 'ability'; payload: AbilityPayload }
+  | { t: 'choose'; payload: ChoicePayload };
 
 /** Uniform float in [0, 1). Injected so games are reproducible. */
 export type Rng = () => number;
@@ -42,11 +51,25 @@ export function toAction(move: BotMove, seat: number, now: number): Action {
         : { t: 'play', seat, card: move.card, now };
     case 'ability':
       return { t: 'ability', seat, payload: move.payload, now };
+    case 'choose':
+      return { t: 'choose', seat, payload: move.payload, now };
   }
 }
 
 /** What the game is waiting on from this seat, or null. */
-export type Ask = 'bid' | 'cannon' | 'play' | 'wager' | 'harry' | 'rosie' | 'bendt' | 'juanita';
+export type Ask =
+  | 'bid'
+  | 'cannon'
+  | 'play'
+  | 'wager'
+  | 'harry'
+  | 'rosie'
+  | 'bendt'
+  | 'juanita'
+  /** What a Cursed Seas card asks when it is played, and the two steps that can follow. */
+  | ChoiceCard
+  | 'look'
+  | 'swap';
 
 export function asked(view: GameView): Ask | null {
   const me = view.viewer;
@@ -65,6 +88,12 @@ export function asked(view: GameView): Ask | null {
       return p.actor === me ? 'harry' : null;
     case 'ability':
       return p.actor === me ? p.ability : null;
+    case 'choice':
+      return p.actor === me ? p.card : null;
+    case 'look':
+      return p.actor === me ? 'look' : null;
+    case 'swap':
+      return (p.actor === me || p.target === me) && !view.picked?.[me] ? 'swap' : null;
     default:
       return null;
   }

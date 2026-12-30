@@ -1,10 +1,16 @@
 import {
+  buildDeck,
   CARDS,
   createGame,
+  cursedSeas,
   defaultConfig,
   isError,
+  reduce,
+  type Action,
   type CardId,
   type CardKind,
+  type GameConfig,
+  type GameEvent,
   type GameState,
   type PlayedCard,
   type PirateName,
@@ -40,4 +46,42 @@ export function newGame(players = 4, seed = 'test'): GameState {
   const g = createGame(defaultConfig(players), seats, seed);
   if (isError(g)) throw new Error(g.message);
   return g;
+}
+
+/** Apply an action that has to be legal. */
+export function must(state: GameState, action: Action): { state: GameState; events: GameEvent[] } {
+  const r = reduce(state, action);
+  if ('error' in r) throw new Error(`${action.t}: ${r.error.code} ${r.error.message}`);
+  return r;
+}
+
+/**
+ * A round with every card in the deck and these hands. Seat 0 leads and everyone has bid (0
+ * unless given); the cards nobody holds are undealt.
+ */
+export function cursedTable(
+  hands: CardId[][],
+  bids: number[] = hands.map(() => 0),
+  config: Partial<GameConfig> = {},
+): GameState {
+  const n = hands.length;
+  const cfg: GameConfig = {
+    ...defaultConfig(n),
+    cards: { tigress: true, loot: true, kraken: true, whale: true },
+    cursed: cursedSeas(true),
+    handSizes: [(hands[0] as CardId[]).length],
+    ...config,
+  };
+  const g = createGame(
+    cfg,
+    hands.map((_, i) => ({ id: `p${i}`, name: `P${i}` })),
+    'cursed',
+  );
+  if (isError(g)) throw new Error(g.message);
+  let s = must(g, { t: 'start', now: 0 }).state;
+  const held = new Set(hands.flat());
+  const undealt = buildDeck(cfg).filter((c) => !held.has(c));
+  s = { ...s, dealer: n - 1, hands: hands.map((h) => [...h]), undealt };
+  bids.forEach((n, seat) => (s = must(s, { t: 'bid', seat, n, now: 0 }).state));
+  return s;
 }

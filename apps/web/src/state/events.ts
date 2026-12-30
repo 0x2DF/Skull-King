@@ -1,4 +1,11 @@
-import { legalPlaysFor, type GameView, type Load, type Trick } from '@skull-king/engine';
+import {
+  HIDDEN_CARD,
+  legalPlaysFor,
+  type GameView,
+  type Load,
+  type PlayedCard,
+  type Trick,
+} from '@skull-king/engine';
 import type { RoomView, WireEvent } from '@skull-king/protocol';
 
 const zeros = (n: number) => Array<number>(n).fill(0);
@@ -14,6 +21,38 @@ function withLegal(g: GameView): GameView {
 
 function patchGame(view: RoomView, f: (g: GameView) => GameView): RoomView {
   return view.game ? { ...view, game: withLegal(f(view.game)) } : view;
+}
+
+const byId = (a: number, b: number) => a - b;
+
+/** Put a card on the table, opening a trick if none is. */
+function addPlay(g: GameView, play: PlayedCard): GameView {
+  const tricks = g.tricks.slice();
+  let last: Trick | undefined = tricks[tricks.length - 1];
+  if (!last || last.done) {
+    last = { leader: play.seat, plays: [], done: false, winner: null };
+    tricks.push(last);
+  }
+  tricks[tricks.length - 1] = { ...last, plays: [...last.plays, play] };
+  return {
+    ...g,
+    tricks,
+    handCounts: g.handCounts.map((c, i) => (i === play.seat ? c - 1 : c)),
+    hand: play.seat === g.viewer ? g.hand.filter((c) => c !== play.card) : g.hand,
+  };
+}
+
+const patchTrick = (g: GameView, at: number, patch: Partial<Trick>): GameView => ({
+  ...g,
+  tricks: g.tricks.map((t, i) => (i === at ? { ...t, ...patch } : t)),
+});
+
+/** Change the last card on the table, such as by what its player chose. */
+function patchLastPlay(g: GameView, patch: Partial<PlayedCard>): GameView {
+  const plays = g.tricks[g.tricks.length - 1]?.plays ?? [];
+  return patchTrick(g, g.tricks.length - 1, {
+    plays: plays.map((p, i) => (i === plays.length - 1 ? { ...p, ...patch } : p)),
+  });
 }
 
 /**
@@ -166,31 +205,49 @@ export function applyEvent(view: RoomView, e: WireEvent): RoomView {
     case 'leaderChosen':
       return view; // the next phaseChanged carries the new leader
     case 'cardPlayed':
-      return patchGame(view, (g) => {
-        const tricks = g.tricks.slice();
-        let last: Trick | undefined = tricks[tricks.length - 1];
-        if (!last || last.done) {
-          last = { leader: e.seat, plays: [], done: false, winner: null };
-          tricks.push(last);
-        }
-        const play = e.as
-          ? { seat: e.seat, card: e.card, as: e.as }
-          : { seat: e.seat, card: e.card };
-        tricks[tricks.length - 1] = { ...last, plays: [...last.plays, play] };
-        return {
-          ...g,
-          tricks,
-          handCounts: g.handCounts.map((c, i) => (i === e.seat ? c - 1 : c)),
-          hand: e.seat === g.viewer ? g.hand.filter((c) => c !== e.card) : g.hand,
-        };
-      });
-    case 'trickWon':
+      return patchGame(view, (g) =>
+        addPlay(g, { seat: e.seat, card: e.card, ...(e.as && { as: e.as }) }),
+      );
+    case 'cardHidden':
+      return patchGame(view, (g) => addPlay(g, { seat: e.seat, card: HIDDEN_CARD }));
+    case 'ownCard':
+      // Follows `cardHidden`: you alone are told which card that was.
+      return patchGame(view, (g) => ({
+        ...patchLastPlay(g, { card: e.card, ...(e.as && { as: e.as }) }),
+        hand: g.hand.filter((c) => c !== e.card),
+      }));
+    case 'cardsRevealed':
+      return patchGame(view, (g) => patchTrick(g, e.trick, { plays: e.plays }));
+    case 'suitNamed':
+      return patchGame(view, (g) => patchLastPlay(g, { suit: e.suit }));
+    case 'playerChosen':
+      return patchGame(view, (g) => patchLastPlay(g, { target: e.target }));
+    case 'cardSeen':
+      return patchGame(view, (g) => ({ ...g, peeked: e.card }));
+    case 'swapPicked':
       return patchGame(view, (g) => ({
         ...g,
-        tricks: g.tricks.map((t, i) =>
-          i === e.trick ? { ...t, done: true, winner: e.winner } : t,
-        ),
+        picked: g.seats.map((_, i) => i === e.seat || !!g.picked?.[i]),
       }));
+    case 'ownSwap':
+      return patchGame(view, (g) => ({
+        ...g,
+        hand: [...g.hand.filter((c) => c !== e.gave), e.got].sort(byId),
+      }));
+    case 'trickDoubled':
+      return patchGame(view, (g) => patchTrick(g, e.trick, { worth: 2 }));
+    case 'trickStolen':
+      return patchGame(view, (g) => patchTrick(g, e.trick, { owner: e.seat }));
+    case 'handReceived':
+      return patchGame(view, (g) => ({ ...g, hand: e.cards }));
+    case 'bidsPassed':
+      return patchGame(view, (g) => ({ ...g, bids: e.bids }));
+    case 'cardsSwapped':
+    case 'cardDestroyed':
+    case 'handsPassed':
+      return view; // for the log: everyone holds as many cards as before
+    case 'trickWon':
+      return patchGame(view, (g) => patchTrick(g, e.trick, { done: true, winner: e.winner }));
     case 'roundScored':
       return patchGame(view, (g) => ({
         ...g,
@@ -216,8 +273,14 @@ export function applyEvent(view: RoomView, e: WireEvent): RoomView {
           : g.tricks;
         const keepsLook = e.phase.t === 'ability' && e.phase.ability === 'juanita';
         const keepsDraw = e.phase.t === 'ability' && e.phase.ability === 'bendt';
+        const { peeked, picked, ...rest } = g;
         return {
-          ...g,
+          ...rest,
+          // Only there while someone looks or swaps, as in the server's own view.
+          ...(e.phase.t === 'look' && { peeked: peeked ?? null }),
+          ...(e.phase.t === 'swap' && {
+            picked: (g.phase.t === 'swap' && picked) || g.seats.map(() => false),
+          }),
           phase: e.phase,
           turnId: e.turnId,
           tricks,

@@ -1,4 +1,4 @@
-import type { CardId, GameConfig, GameView } from '@skull-king/engine';
+import { cursedSeasOn, type CardId, type GameConfig, type GameView } from '@skull-king/engine';
 import { createHardBot } from '../hard.ts';
 import { asOptions, type As } from '../medium.ts';
 import { asked, type Bot, type BotMove, type Rng } from '../types.ts';
@@ -8,9 +8,11 @@ import { rate } from './net.ts';
 import { Recall, type Position } from './position.ts';
 import { veryHardWeights } from './weights.ts';
 
-/** Whether the network has room for a game under these rules. */
+/** Whether the network has room for a game under these rules. It has never seen the Cursed Seas. */
 export const fitsNetwork = (config: GameConfig): boolean =>
-  config.handSizes.length <= MAX_ROUNDS && config.handSizes.every((h) => h <= MAX_HAND);
+  !cursedSeasOn(config) &&
+  config.handSizes.length <= MAX_ROUNDS &&
+  config.handSizes.every((h) => h <= MAX_HAND);
 
 /** The option the network rates highest, the first of equals. */
 function best<T extends Choice>(position: Position, options: readonly T[]): T {
@@ -31,7 +33,7 @@ function best<T extends Choice>(position: Position, options: readonly T[]): T {
 /**
  * The Very hard bot: a neural network that learned from millions of games against itself. It
  * takes the move it rates most likely to win the game, one pass through the network per
- * decision. Games longer than the network has room for are left to the Hard bot.
+ * decision. Games it has no room for, or with Cursed Seas cards, are left to the Hard bot.
  */
 export function createVeryHardBot(): Bot {
   const recall = new Recall();
@@ -99,6 +101,8 @@ export function createVeryHardBot(): Bot {
         }
         case 'juanita':
           return { t: 'ability', payload: { ability: 'juanita' } };
+        default:
+          return hard.move(view, rng); // only Cursed Seas cards ask anything else
       }
     },
   };

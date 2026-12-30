@@ -2,16 +2,21 @@ import { useState, type CSSProperties } from 'react';
 import {
   baseScore,
   cardKind,
+  choiceTargets,
+  cursedCard,
   rascalBase,
   type CardId,
+  type ChoiceCard,
   type GameView,
   type Load,
   type PirateName,
+  type Suit,
 } from '@skull-king/engine';
-import { cardLabel } from '../cards.ts';
+import { cardLabel, CURSED_NAMES, SUIT_NAME } from '../cards.ts';
 import { PIRATE_SKILLS, ruleOf } from '../cardRules.ts';
 import { cardsDealt, tally, tricksLeft, tricksWon } from '../progress.ts';
 import { useStore } from '../state/store.ts';
+import { CardBadge } from './CardBadge.tsx';
 import { CardView } from './CardView.tsx';
 import { Icon } from './Icon.tsx';
 import { Portrait } from './Portrait.tsx';
@@ -262,7 +267,11 @@ function Juanita({ g, me }: Props) {
             style={
               {
                 '--in-row': groups.length === 8 ? 8 : 7,
-                '--in-a-line': Math.max(7, groups.length),
+                // With the Cursed Seas there can be too many for one line.
+                '--in-a-line': Math.max(
+                  7,
+                  groups.length > 10 ? Math.ceil(groups.length / 2) : groups.length,
+                ),
               } as CSSProperties
             }
           >
@@ -409,6 +418,255 @@ function Cannon({ g, me }: Props) {
   );
 }
 
+const SUIT_HINT = { parrot: 'Green', chest: 'Yellow', map: 'Purple', roger: 'Black, and trump' };
+
+function Navigator({ g, me }: Props) {
+  const send = useStore((s) => s.send);
+  const [suit, setSuit] = useState<Suit | null>(null);
+  return (
+    <Skill
+      g={g}
+      seat={me}
+      face={cursedCard('navigator')}
+      title={CURSED_NAMES.navigator}
+      line="Name the suit everyone must follow."
+      footer={
+        <>
+          <Standing g={g} seat={me} />
+          <button
+            className="btn primary"
+            disabled={!suit}
+            onClick={() => suit && send('choose', { payload: { choice: 'navigator', suit } })}
+          >
+            {suit ? `Name ${SUIT_NAME[suit]}` : 'Choose a suit'}
+          </button>
+        </>
+      }
+    >
+      <div className="skill-crew" role="group" aria-label="Suit to follow" style={rows(4)}>
+        {SUITS.map((s) => (
+          <button
+            key={s}
+            type="button"
+            className="skill-pick plain"
+            aria-pressed={suit === s}
+            aria-label={SUIT_NAME[s]}
+            onClick={() => setSuit(s)}
+          >
+            <CardBadge kind={{ kind: 'number', suit: s, value: 14 }} inline iconOnly />
+            <span className="skill-name">{SUIT_NAME[s]}</span>
+            <span className="muted">{SUIT_HINT[s]}</span>
+          </button>
+        ))}
+      </div>
+    </Skill>
+  );
+}
+
+const AIM: Record<
+  Exclude<ChoiceCard, 'navigator'>,
+  { line: string; pick: (n: string) => string }
+> = {
+  lookout: {
+    line: 'Choose whose hand to see a random card of.',
+    pick: (name) => `Look at a card of ${name}`,
+  },
+  siren: {
+    line: 'Choose who plays a random legal card this trick.',
+    pick: (name) => `Call ${name}`,
+  },
+  underTheTable: {
+    line: 'Choose who to swap a card with. You each pick one in secret.',
+    pick: (name) => `Swap with ${name}`,
+  },
+};
+
+/** The Lookout, the Siren's Song and Under the Table all start with choosing a player. */
+function Aim({ g, me, card }: Props & { card: Exclude<ChoiceCard, 'navigator'> }) {
+  const send = useStore((s) => s.send);
+  const members = useStore((s) => s.view?.members);
+  const [target, setTarget] = useState<number | null>(null);
+  const targets = choiceTargets(card, me, g.handCounts, g.tricks.at(-1)?.plays ?? []);
+  const n = g.seats.length;
+  return (
+    <Skill
+      g={g}
+      seat={me}
+      face={cursedCard(card)}
+      title={CURSED_NAMES[card]}
+      line={AIM[card].line}
+      footer={
+        <button
+          className="btn primary"
+          disabled={target === null}
+          onClick={() => target !== null && send('choose', { payload: { choice: card, target } })}
+        >
+          {target === null ? 'Choose a player' : AIM[card].pick(nameOf(g, target))}
+        </button>
+      }
+    >
+      <div
+        className="skill-crew"
+        role="group"
+        aria-label="Choose a player"
+        style={rows(targets.length)}
+      >
+        {g.seats
+          .map((_, i) => (me + i) % n)
+          .filter((seat) => targets.includes(seat))
+          .map((seat) => {
+            const bid = g.bids[seat] ?? 0;
+            const won = tricksWon(g, seat);
+            return (
+              <button
+                key={seat}
+                type="button"
+                className="skill-pick plain"
+                aria-pressed={seat === target}
+                aria-label={`${nameOf(g, seat)}, won ${won} of ${bid}`}
+                onClick={() => setTarget(seat)}
+              >
+                <Portrait avatar={members?.find((m) => m.id === g.seats[seat]?.id)?.avatar} />
+                <span className="skill-name">{nameOf(g, seat)}</span>
+                <span className={`skill-tally ${tally(bid, won)}`}>
+                  {won} of {bid}
+                </span>
+              </button>
+            );
+          })}
+      </div>
+    </Skill>
+  );
+}
+
+function Look({ g, me, target }: Props & { target: number }) {
+  const send = useStore((s) => s.send);
+  const card = g.peeked;
+  return (
+    <Skill
+      g={g}
+      seat={me}
+      face={cursedCard('lookout')}
+      title={CURSED_NAMES.lookout}
+      line={`This card is in the hand of ${nameOf(g, target)}. Only you can see it.`}
+      footer={
+        <button
+          className="btn primary"
+          onClick={() => send('choose', { payload: { choice: 'look' } })}
+        >
+          Done
+        </button>
+      }
+    >
+      {card != null && (
+        <>
+          <div className="skill-peek">
+            <CardView card={card} />
+          </div>
+          <p className="skill-rule">
+            <b>{cardLabel(card)}.</b> {ruleOf(card).rule.effect}
+          </p>
+        </>
+      )}
+    </Skill>
+  );
+}
+
+function Swap({ g, me, other }: Props & { other: number }) {
+  const send = useStore((s) => s.send);
+  const [card, setCard] = useState<CardId | null>(null);
+  const name = nameOf(g, other);
+  const { hand } = g;
+  return (
+    <Skill
+      g={g}
+      seat={me}
+      face={cursedCard('underTheTable')}
+      title={CURSED_NAMES.underTheTable}
+      line={`Pick a card for ${name}. You get the one they pick for you.`}
+      footer={
+        <>
+          <p className="skill-note">
+            {g.picked?.[other] ? `${name} has picked. ` : ''}Bid {g.bids[me]} · Won{' '}
+            {tricksWon(g, me)} · {tricks(tricksLeft(g))} left
+          </p>
+          <button
+            className="btn primary"
+            disabled={card === null}
+            onClick={() => card !== null && send('choose', { payload: { choice: 'swap', card } })}
+          >
+            {card === null ? 'Choose a card to give' : `Give ${cardLabel(card)}`}
+          </button>
+        </>
+      }
+    >
+      <div
+        className="skill-hand"
+        role="group"
+        aria-label="Your hand"
+        style={
+          {
+            '--in-row': hand.length < 5 ? hand.length : Math.ceil(hand.length / 2),
+          } as CSSProperties
+        }
+      >
+        {hand.map((c) => (
+          <span key={c} className={`skill-card ${card === c ? 'out' : ''}`}>
+            <CardView card={c} tag pressed={card === c} onClick={() => setCard(c)} />
+          </span>
+        ))}
+      </div>
+    </Skill>
+  );
+}
+
+/** What everyone else is told meanwhile. Who is involved is public; the cards are not. */
+function CursedWatch({ card, text }: { card: ChoiceCard; text: string }) {
+  return (
+    <p className="status skill-watch">
+      <Portrait art={cursedCard(card)} />
+      <span>
+        {CURSED_NAMES[card]}: {text}…
+      </span>
+    </p>
+  );
+}
+
+const CHOOSING: Record<ChoiceCard, string> = {
+  navigator: 'is naming the suit to follow',
+  lookout: 'is choosing whose hand to look at',
+  siren: 'is choosing who to call',
+  underTheTable: 'is choosing who to swap with',
+};
+
+/** The choices of the Cursed Seas cards, made in the middle of a trick. */
+function CursedPanel({ g }: { g: GameView }) {
+  const me = g.viewer;
+  const p = g.phase;
+  if (p.t === 'choice') {
+    if (p.actor !== me)
+      return <CursedWatch card={p.card} text={`${nameOf(g, p.actor)} ${CHOOSING[p.card]}`} />;
+    if (p.card === 'navigator') return <Navigator g={g} me={me} />;
+    return <Aim key={p.card} g={g} me={me} card={p.card} />;
+  }
+  if (p.t === 'look') {
+    if (p.actor === me) return <Look g={g} me={me} target={p.target} />;
+    const whose = p.target === me ? 'you' : nameOf(g, p.target);
+    return (
+      <CursedWatch card="lookout" text={`${nameOf(g, p.actor)} is looking at a card of ${whose}`} />
+    );
+  }
+  if (p.t !== 'swap') return null;
+  if (me !== p.actor && me !== p.target) {
+    const both = `${nameOf(g, p.actor)} and ${nameOf(g, p.target)}`;
+    return <CursedWatch card="underTheTable" text={`${both} are swapping a card`} />;
+  }
+  const other = me === p.actor ? p.target : p.actor;
+  if (g.picked?.[me])
+    return <CursedWatch card="underTheTable" text={`waiting for ${nameOf(g, other)} to pick`} />;
+  return <Swap g={g} me={me} other={other} />;
+}
+
 /** What the others are told while a pirate's skill is being used. */
 const DOING: Record<PirateName, string> = {
   rosie: 'is choosing who leads',
@@ -419,7 +677,10 @@ const DOING: Record<PirateName, string> = {
 };
 const SCREENS = { rosie: Rosie, bendt: Bendt, rascal: Rascal, juanita: Juanita, harry: Harry };
 
-/** Cannonball/Grapeshot, wagers, and the pirate abilities, for whoever the game is waiting on. */
+/**
+ * Cannonball/Grapeshot, wagers, the pirate abilities and the choices of Cursed Seas cards, for
+ * whoever the game is waiting on.
+ */
 export function AbilityPanel({ g }: { g: GameView }) {
   const me = g.viewer;
   const p = g.phase;
@@ -431,6 +692,7 @@ export function AbilityPanel({ g }: { g: GameView }) {
     return <p className="status">Waiting for {waiting.join(', ')}…</p>;
   }
 
+  if (p.t === 'choice' || p.t === 'look' || p.t === 'swap') return <CursedPanel g={g} />;
   if (p.t !== 'ability' && p.t !== 'wager' && p.t !== 'bidAdjust') return null;
   const pirate = p.t === 'wager' ? 'rascal' : p.t === 'bidAdjust' ? 'harry' : p.ability;
   if (p.actor !== me) {

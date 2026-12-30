@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
-import { resolveTrick, type GameState } from '@skull-king/engine';
+import { resolveTrick, tricksWonBy, type GameState } from '@skull-king/engine';
 import type { Replay as ReplayData } from '@skull-king/protocol';
 import { buildFrames, type Frame } from '../replay.ts';
+import { cardNote } from '../trickNotes.ts';
 import { CardView } from './CardView.tsx';
 import { ScoreChart } from './Final.tsx';
 import { Stats } from './Stats.tsx';
@@ -11,13 +12,17 @@ const STEP_MS = 900;
 function Board({ state }: { state: GameState }) {
   const trick = state.tricks.findLast((t) => t.plays.length > 0);
   const winning = trick ? resolveTrick(trick.plays) : null;
-  const won = (seat: number) => state.tricks.filter((t) => t.done && t.winner === seat).length;
   return (
     <>
       <div className="replay-trick" aria-label="Current trick" role="group">
         {trick?.plays.map((p, i) => (
           <div className="trick-card" key={i}>
-            <CardView card={p.card} {...(p.as && { as: p.as })} highlight={winning === i} />
+            <CardView
+              card={p.card}
+              {...(p.as && { as: p.as })}
+              note={cardNote(state.seats, trick, i)}
+              highlight={winning === i}
+            />
             <span>{state.seats[p.seat]?.name}</span>
           </div>
         ))}
@@ -31,7 +36,8 @@ function Board({ state }: { state: GameState }) {
             <div className="replay-seat">
               <strong>{s.name}</strong>
               <span className="muted">
-                bid {state.bids[seat] ?? '—'} · won {won(seat)} · {state.scores[seat]} pts
+                bid {state.bids[seat] ?? '—'} · won {tricksWonBy(state.tricks, seat)} ·{' '}
+                {state.scores[seat]} pts
               </span>
             </div>
             <div className="replay-hand" role="group" aria-label={`${s.name}'s hand`}>

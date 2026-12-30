@@ -52,7 +52,8 @@ export function Skill({
 }: {
   g: GameView;
   seat: number;
-  face: Avatar;
+  /** Whoever asks: a character, or a card by its art. */
+  face: Avatar | number;
   title: string;
   line: string;
   /** Stays in view when the choice itself has to scroll. */
@@ -65,7 +66,7 @@ export function Skill({
   return (
     <Modal label={title} className={sheet ? 'skill sheet' : 'skill'} {...(onClose && { onClose })}>
       <header className="skill-head">
-        <Portrait avatar={face} />
+        <Portrait {...(typeof face === 'number' ? { art: face } : { avatar: face })} />
         <div>
           <h3>{title}</h3>
           <p>{line}</p>
