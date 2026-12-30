@@ -22,6 +22,8 @@ export function CardView({ card, as, faceDown, dimmed, highlight, onClick, from,
     .filter(Boolean)
     .join(' ');
   const kind = faceDown || card === undefined ? null : cardKind(card);
+  // Which colour the card glows when it is winning: see `data-glow` in styles.css.
+  const glow = kind?.kind === 'number' ? kind.suit : kind?.kind;
   const img = (
     <>
       <img src={src} alt="" draggable={false} />
@@ -45,6 +47,7 @@ export function CardView({ card, as, faceDown, dimmed, highlight, onClick, from,
       <motion.button
         type="button"
         className={cls}
+        data-glow={glow}
         aria-label={label}
         aria-disabled={dimmed || undefined}
         onClick={onClick}
@@ -56,7 +59,7 @@ export function CardView({ card, as, faceDown, dimmed, highlight, onClick, from,
     );
   }
   return (
-    <motion.div className={cls} role="img" aria-label={label} {...anim}>
+    <motion.div className={cls} data-glow={glow} role="img" aria-label={label} {...anim}>
       {img}
     </motion.div>
   );
