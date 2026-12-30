@@ -157,7 +157,13 @@ export const useStore = create<State>((set, get) => ({
         set((s) => ({
           view: e.e === 'roomClosed' ? null : next,
           seq: n,
-          log: entry ? [...s.log, { id: nextId++, ...entry }].slice(-200) : s.log,
+          // A new game starts a new log. The limit leaves room for ten rounds at a full table.
+          log:
+            e.e === 'gameStarted'
+              ? []
+              : entry
+                ? [...s.log, { id: nextId++, ...entry }].slice(-1000)
+                : s.log,
           chat: e.e === 'chat' ? [...s.chat, e].slice(-200) : s.chat,
           toasts:
             e.e === 'roomClosed'

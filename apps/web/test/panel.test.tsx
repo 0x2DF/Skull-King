@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CARDS, defaultConfig, type GameView } from '@skull-king/engine';
 import type { RoomView, WireEvent } from '@skull-king/protocol';
@@ -120,7 +120,7 @@ describe('game log', () => {
 
   it('draws the player and the card of a play', () => {
     const c = show({ e: 'cardPlayed', seat: 1, card: 21 });
-    const line = c.querySelector('.log p')!;
+    const line = c.querySelector('.log-trick li')!;
     expect(line.querySelector<HTMLElement>('.portrait')?.style.backgroundImage).toContain('harry');
     expect(line.querySelector('.card-chip')?.getAttribute('data-icon')).toBe('chest');
     expect(line.querySelector('.log-card')?.textContent).toBe('7Chest 7'); // icon, then name
@@ -132,8 +132,61 @@ describe('game log', () => {
       { e: 'trickWon', trick: 0, winner: null },
     );
     expect(c.querySelectorAll('.log-round .portrait')).toHaveLength(1);
-    expect(c.querySelectorAll('.log p:nth-child(2) .portrait')).toHaveLength(3);
-    expect(c.querySelector('.log-win')?.textContent).toBe('Nobody won the trick');
+    expect(c.querySelectorAll('.log-seats .portrait')).toHaveLength(3);
+    expect(c.querySelector('.log-win')?.textContent).toBe('Nobody won');
+  });
+  /** Two rounds of one trick each; Bob wins the first and Cy the second. */
+  const twoRounds = () => {
+    const at = (round: number) => ({ ...view, game: { ...game, round } }) as RoomView;
+    return [0, 1].flatMap((round) =>
+      (
+        [
+          { e: 'roundStarted', round, dealer: 2, handSize: 1 },
+          { e: 'cardPlayed', seat: 0, card: 1 + round },
+          { e: 'cardPlayed', seat: 1 + round, card: 21 + round },
+          { e: 'trickWon', trick: 0, winner: 1 + round },
+        ] as WireEvent[]
+      ).map((e, i) => ({ id: round * 10 + i, ...describeEvent(at(round), e)! })),
+    );
+  };
+  const round = (n: number) => screen.getByRole('button', { name: `Round ${n}` });
+
+  it('gathers a trick, marking the winner and your own card', () => {
+    useStore.setState({ log: twoRounds() });
+    const c = render(<Table />).container;
+    expect(c.querySelectorAll('.log-trick')).toHaveLength(1);
+    expect(c.querySelector('.log-trick li.won')?.textContent).toContain('Cy');
+    expect(c.querySelector('.log-trick li.mine')?.textContent).toContain('Ann');
+  });
+  it('goes back to an earlier round and stays there while the game carries on', () => {
+    const log = twoRounds();
+    useStore.setState({ log });
+    const c = render(<Table />).container;
+    expect(round(2).getAttribute('aria-pressed')).toBe('true');
+    expect(screen.queryByText(/^Latest/)).toBeNull();
+    fireEvent.click(round(1));
+    expect(c.querySelector('.log-win')?.textContent).toBe('Bob won');
+    act(() => useStore.setState({ log: [...log, { ...log[7]!, id: 99, trick: 1 }] }));
+    expect(round(1).getAttribute('aria-pressed')).toBe('true');
+    fireEvent.click(screen.getByText(/^Latest/));
+    expect(round(2).getAttribute('aria-pressed')).toBe('true');
+  });
+  it('does not jump to the end while you read further up', () => {
+    const log = twoRounds();
+    useStore.setState({ log });
+    const pane = render(<Table />).container.querySelector<HTMLElement>('.log-lines')!;
+    Object.defineProperty(pane, 'scrollHeight', { value: 500 });
+    Object.defineProperty(pane, 'clientHeight', { value: 100 });
+    const news = (id: number) =>
+      act(() => useStore.setState((s) => ({ log: [...s.log, { ...log[7]!, id }] })));
+    pane.scrollTop = 50;
+    fireEvent.scroll(pane);
+    news(98);
+    expect(pane.scrollTop).toBe(50);
+    pane.scrollTop = 400;
+    fireEvent.scroll(pane);
+    news(99);
+    expect(pane.scrollTop).toBe(500);
   });
   it('still reads as plain text', () => {
     const text = (e: WireEvent) => logText(describeEvent(view, e)!);

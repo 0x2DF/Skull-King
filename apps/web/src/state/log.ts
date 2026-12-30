@@ -3,7 +3,11 @@ import type { CardId, GameEvent } from '@skull-king/engine';
 import type { Avatar, Member, WireEvent } from '@skull-king/protocol';
 
 interface Names {
-  game: { seats: { id: string; name: string }[] } | null;
+  game: {
+    seats: { id: string; name: string }[];
+    round?: number;
+    tricks?: readonly unknown[];
+  } | null;
   members: Member[];
 }
 
@@ -19,8 +23,56 @@ export type LogPart =
 
 export interface LogEntry {
   /** Which kind of news it is, so rounds, winners and scores stand out. */
-  kind?: 'round' | 'win' | 'scores';
+  kind?: 'round' | 'play' | 'win' | 'scores';
+  /** The whole line as a sentence. */
   parts: LogPart[];
+  /** Where in the game it happened, both counted from 0. */
+  round?: number | undefined;
+  trick?: number | undefined;
+  /** Who played or won, and with which card, for drawing a trick as a table. */
+  who?: LogPart;
+  card?: LogPart;
+  /** News with a value for every player, such as the bids. */
+  title?: string;
+  seats?: { who: LogPart; value: string }[];
+}
+
+/** A trick's lines gathered together. */
+export interface LogTrick<T extends LogEntry = LogEntry> {
+  trick: number;
+  plays: T[];
+  won?: T;
+}
+
+const roundOf = (e: LogEntry) => e.round ?? 0;
+
+/** The rounds the log knows about, in order. */
+export const logRounds = (log: readonly LogEntry[]): number[] =>
+  [...new Set(log.map(roundOf))].sort((a, b) => a - b);
+
+/** One round's lines in order, with each trick's cards gathered where the trick began. */
+export function groupLog<T extends LogEntry>(
+  log: readonly T[],
+  round: number,
+): (T | LogTrick<T>)[] {
+  const items: (T | LogTrick<T>)[] = [];
+  const tricks = new Map<number, LogTrick<T>>();
+  for (const line of log) {
+    if (roundOf(line) !== round) continue;
+    if (line.trick === undefined) {
+      items.push(line);
+      continue;
+    }
+    let trick = tricks.get(line.trick);
+    if (!trick) {
+      trick = { trick: line.trick, plays: [] };
+      tricks.set(line.trick, trick);
+      items.push(trick);
+    }
+    if (line.kind === 'win') trick.won = line;
+    else trick.plays.push(line);
+  }
+  return items;
 }
 
 /** A log line as plain text. */
@@ -31,8 +83,13 @@ export const logText = ({ parts }: LogEntry): string =>
     )
     .join('');
 
-/** One-line description of an event for the round log, or null if it isn't log-worthy. */
+/** An event for the round log, or null if it isn't log-worthy. `view` already includes it. */
 export function describeEvent(view: Names, e: WireEvent | GameEvent): LogEntry | null {
+  const entry = describe(view, e);
+  return entry && { round: view.game?.round, ...entry };
+}
+
+function describe(view: Names, e: WireEvent | GameEvent): LogEntry | null {
   const member = ({ id, name, avatar }: Member): LogPart => ({ player: { id, name, avatar } });
   const name = (seat: number | null): LogPart => {
     if (seat === null) return 'Nobody';
@@ -42,14 +99,16 @@ export function describeEvent(view: Names, e: WireEvent | GameEvent): LogEntry |
     return { player: { id: s.id, name: s.name, avatar } };
   };
   /** `Title: Ann 1, Bob 2` */
-  const perSeat = (title: string, values: (number | string)[]): LogPart[] => [
-    `${title}: `,
-    ...values.flatMap((v, i) => [...(i ? [', '] : []), name(i), ` ${v}`]),
-  ];
+  const perSeat = (title: string, values: (number | string)[]): LogEntry => ({
+    title,
+    seats: values.map((v, i) => ({ who: name(i), value: `${v}` })),
+    parts: [`${title}: `, ...values.flatMap((v, i) => [...(i ? [', '] : []), name(i), ` ${v}`])],
+  });
   switch (e.e) {
     case 'roundStarted':
       return {
         kind: 'round',
+        round: e.round,
         parts: [
           `Round ${e.round + 1}: ${e.handSize} card${e.handSize === 1 ? '' : 's'} each. `,
           name(e.dealer),
@@ -57,17 +116,23 @@ export function describeEvent(view: Names, e: WireEvent | GameEvent): LogEntry |
         ],
       };
     case 'bidsRevealed':
-      return { parts: perSeat('Bids', e.bids) };
-    case 'cardPlayed':
-      return { parts: [name(e.seat), ' played ', { card: e.card, as: e.as }] };
-    case 'trickWon':
-      return { kind: 'win', parts: [name(e.winner), ' won the trick'] };
+      return perSeat('Bids', e.bids);
+    case 'cardPlayed': {
+      const who = name(e.seat);
+      const card: LogPart = { card: e.card, as: e.as };
+      const trick = Math.max(0, (view.game?.tricks?.length ?? 1) - 1);
+      return { kind: 'play', trick, who, card, parts: [who, ' played ', card] };
+    }
+    case 'trickWon': {
+      const who = name(e.winner);
+      return { kind: 'win', trick: e.trick, who, parts: [who, ' won the trick'] };
+    }
     case 'roundScored': {
       const totals = e.result.seats.map((s) => `${s.total >= 0 ? '+' : ''}${s.total}`);
-      return { kind: 'scores', parts: perSeat('Scores', totals) };
+      return { kind: 'scores', ...perSeat('Scores', totals) };
     }
     case 'loadsRevealed':
-      return { parts: perSeat('Loads', e.loads) };
+      return perSeat('Loads', e.loads);
     case 'wagerPlaced':
       return { parts: [name(e.seat), ` wagers ${e.amount} points`] };
     case 'bidAdjusted':

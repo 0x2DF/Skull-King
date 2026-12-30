@@ -1,12 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
-import { cardKind } from '@skull-king/engine';
-import { cardLabel } from '../cards.ts';
 import { useMediaQuery } from '../hooks.ts';
 import { SHEET } from '../layout.ts';
-import type { LogPart } from '../state/log.ts';
-import { useStore, type LogLine } from '../state/store.ts';
-import { CardBadge } from './CardBadge.tsx';
+import { useStore } from '../state/store.ts';
 import { Icon } from './Icon.tsx';
+import { Log } from './Log.tsx';
 import { MuteButton, useMute } from './Mute.tsx';
 import { Portrait } from './Portrait.tsx';
 import { Rules } from './Rules.tsx';
@@ -120,40 +117,10 @@ function Standings() {
   );
 }
 
-function LogPiece({ part }: { part: LogPart }) {
-  const members = useStore((s) => s.view?.members);
-  if (typeof part === 'string') return part;
-  if ('player' in part) {
-    const { id, name, avatar } = part.player;
-    return (
-      <span className="log-player">
-        <Portrait avatar={members?.find((m) => m.id === id)?.avatar ?? avatar} />
-        {name}
-      </span>
-    );
-  }
-  return (
-    <span className="log-card">
-      <CardBadge kind={cardKind(part.card)} inline />
-      {cardLabel(part.card, part.as)}
-    </span>
-  );
-}
-
-const LogRow = ({ line }: { line: LogLine }) => (
-  <p className={line.kind ? `log-${line.kind}` : ''}>
-    {line.parts.map((part, i) => (
-      <LogPiece key={i} part={part} />
-    ))}
-  </p>
-);
-
 export function SidePanel() {
   const [tab, setTab] = useState<Tab>('log');
   /** Narrow screens only: the panel starts folded away to leave room for the table. */
   const [open, setOpen] = useState(false);
-  const log = useStore((s) => s.log);
-  const end = useRef<HTMLDivElement>(null);
   const side = useRef<HTMLElement>(null);
   const sheet = useMediaQuery(SHEET);
   // Tapping the game area behind the open sheet closes it, and does nothing else: no card is
@@ -169,9 +136,6 @@ export function SidePanel() {
     table.addEventListener('click', close, true);
     return () => table.removeEventListener('click', close, true);
   }, [sheet, open]);
-  useEffect(() => {
-    end.current?.scrollIntoView?.({ block: 'nearest' });
-  }, [log.length, tab]);
   return (
     <aside ref={side} className={`side ${open ? 'open' : ''}`}>
       <Standings />
@@ -204,14 +168,7 @@ export function SidePanel() {
         </button>
       </div>
       <div className="side-body" role="tabpanel">
-        {tab === 'log' && (
-          <div className="log">
-            {log.map((l) => (
-              <LogRow key={l.id} line={l} />
-            ))}
-            <div ref={end} />
-          </div>
-        )}
+        {tab === 'log' && <Log open={open} />}
         {tab === 'chat' && <Chat />}
         {tab === 'rules' && <Rules />}
       </div>
