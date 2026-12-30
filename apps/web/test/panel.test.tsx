@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CARDS, defaultConfig, type GameView } from '@skull-king/engine';
 import type { RoomView, WireEvent } from '@skull-king/protocol';
 import { CardView } from '../src/components/CardView.tsx';
-import { Rules } from '../src/components/SidePanel.tsx';
+import { Rules } from '../src/components/Rules.tsx';
 import { Table } from '../src/components/Table.tsx';
 import { SHEET } from '../src/layout.ts';
 import { describeEvent, logText } from '../src/state/log.ts';
@@ -102,13 +102,13 @@ describe('card icons', () => {
     }
     expect(render(<CardView faceDown />).container.querySelector('.suit-badge')).toBeNull();
   });
-  it('stand beside each special card in the rules', () => {
+  it('stand beside each suit and special card in the rules', () => {
     const { container } = render(<Rules />);
     const icons = [...container.querySelectorAll('.card-chip')].map((c) =>
       c.getAttribute('data-icon'),
     );
-    const specials = new Set([...CARDS.values()].map((k) => k.kind).filter((k) => k !== 'number'));
-    expect(new Set(icons)).toEqual(specials);
+    const all = [...CARDS.values()].map((k) => (k.kind === 'number' ? k.suit : k.kind));
+    expect(new Set(icons)).toEqual(new Set(all));
   });
 });
 

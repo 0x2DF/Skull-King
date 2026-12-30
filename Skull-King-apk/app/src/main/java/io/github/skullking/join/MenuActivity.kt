@@ -29,6 +29,9 @@ class MenuActivity : ComponentActivity() {
         findViewById<Button>(R.id.lan).setOnClickListener {
             startActivity(Intent(this, MainActivity::class.java))
         }
+        findViewById<Button>(R.id.how_to_play).setOnClickListener {
+            startActivity(GameActivity.lessonIntent(this))
+        }
         volumeControlStream = AudioManager.STREAM_MUSIC
     }
 

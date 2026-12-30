@@ -52,5 +52,17 @@
             android:textColor="@color/gold"
             android:textSize="17sp"
             android:textStyle="bold" />
+
+        <Button
+            android:id="@+id/how_to_play"
+            android:layout_width="match_parent"
+            android:layout_height="56dp"
+            android:layout_marginTop="12dp"
+            android:background="@drawable/row_bg"
+            android:text="@string/how_to_play"
+            android:textAllCaps="false"
+            android:textColor="@color/gold"
+            android:textSize="17sp"
+            android:textStyle="bold" />
     </LinearLayout>
 </ScrollView>

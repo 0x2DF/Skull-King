@@ -57,6 +57,9 @@ interface State {
   handle(msg: ServerMessage): void;
 }
 
+/** Once out of a room its code leaves the address, or the title would take it for an invitation. */
+const forgetRoom = () => globalThis.history?.replaceState(null, '', location.pathname);
+
 let nextId = 1;
 let socket: Transport | null = null;
 let pingTimer: ReturnType<typeof setInterval> | undefined;
@@ -118,7 +121,7 @@ export const useStore = create<State>((set, get) => ({
   leave() {
     get().send('leaveRoom', {});
     set({ view: null, seq: 0, log: [], chat: [] });
-    history.replaceState(null, '', location.pathname);
+    forgetRoom();
   },
 
   setPaused(on) {
@@ -132,6 +135,7 @@ export const useStore = create<State>((set, get) => ({
   handle(msg) {
     switch (msg.type) {
       case 'snapshot':
+        if (!msg.payload.view && get().view) forgetRoom();
         set({ view: msg.payload.view, seq: msg.seq ?? 0, desynced: false });
         if (!msg.payload.view) set({ log: [], chat: [] });
         return;
@@ -149,6 +153,7 @@ export const useStore = create<State>((set, get) => ({
         const entry = describeEvent(next, e);
         const cue = cueFor(next, e);
         if (cue) playCue(cue);
+        if (e.e === 'roomClosed') forgetRoom();
         set((s) => ({
           view: e.e === 'roomClosed' ? null : next,
           seq: n,

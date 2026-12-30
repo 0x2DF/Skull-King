@@ -6,7 +6,7 @@ import { CARDS, defaultConfig, type GameView } from '@skull-king/engine';
 import type { RoomView } from '@skull-king/protocol';
 import { CardView } from '../src/components/CardView.tsx';
 import { RoundSummary } from '../src/components/RoundSummary.tsx';
-import { Rules } from '../src/components/SidePanel.tsx';
+import { Rules } from '../src/components/Rules.tsx';
 import { Table } from '../src/components/Table.tsx';
 import { useStore } from '../src/state/store.ts';
 

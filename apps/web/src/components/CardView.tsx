@@ -1,5 +1,6 @@
 import { motion } from 'framer-motion';
 import { cardKind, type CardId } from '@skull-king/engine';
+import { useLongPress } from '../longPress.ts';
 import { CardBadge } from './CardBadge.tsx';
 import { CardTag } from './CardTag.tsx';
 import { artId, artUrl, cardLabel, CARD_BACK } from '../cards.ts';
@@ -16,6 +17,8 @@ interface Props {
   small?: boolean;
   /** Label the card down its left edge instead of with a badge, for a hand that overlaps. */
   tag?: boolean;
+  /** Opens the card's rule: by holding it when `onClick` has the tap, by a tap when it doesn't. */
+  onInfo?: () => void;
 }
 
 export function CardView({
@@ -28,7 +31,9 @@ export function CardView({
   from,
   small,
   tag,
+  onInfo,
 }: Props) {
+  const holding = useLongPress(onClick && onInfo);
   const src = artUrl(faceDown || card === undefined ? CARD_BACK : artId(card));
   const label = faceDown || card === undefined ? 'Face-down card' : cardLabel(card, as);
   const cls = ['card', small && 'small', dimmed && 'dimmed', highlight && 'highlight']
@@ -64,7 +69,23 @@ export function CardView({
         aria-label={label}
         aria-disabled={dimmed || undefined}
         onClick={onClick}
+        {...holding}
         layout
+        {...anim}
+      >
+        {img}
+      </motion.button>
+    );
+  }
+  if (onInfo) {
+    return (
+      <motion.button
+        type="button"
+        className={`${cls} info`}
+        data-glow={glow}
+        aria-label={label}
+        title="Show its rule"
+        onClick={onInfo}
         {...anim}
       >
         {img}
