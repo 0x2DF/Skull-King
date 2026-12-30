@@ -125,8 +125,6 @@ Win a trick _with_ the pirate (not just capture it) and its ability triggers imm
 
 **Bonuses** count only if you made your bid: +10 per 14 in a suit you captured (+20 for the Roger 14), +20 per Mermaid your Pirate captures, +30 per Pirate your Skull King captures, +40 for a Mermaid capturing the Skull King, and +20 each for a Loot alliance where both players bid right. **Rascal scoring** pays a full score for a direct hit, half for a glancing blow (off by one) and nothing past that.
 
-The full rule set, including every edge case and the rulings made where the rulebook is silent, lives in [PLAN.md](PLAN.md) and is enforced by tests.
-
 <p align="right"><a href="#readme-top">back to top ↑</a></p>
 
 <p align="center"><img src="docs/banners/play.webp" alt="Set sail" width="100%"></p>
