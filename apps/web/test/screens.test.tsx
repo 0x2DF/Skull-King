@@ -382,12 +382,28 @@ describe('ability and cannon prompts', () => {
     fireEvent.click(screen.getByText('20'));
     expect(sent[0]).toEqual(['wager', { amount: 20 }]);
   });
-  it("keeps Harry's change within the bid range", () => {
-    at({ t: 'bidAdjust', actor: 0, deadline: 0 }, { bids: [0, 1, 1] });
+  it.each([
+    [0, ['Keep', '+1']],
+    [1, ['−1', 'Keep', '+1']],
+    [2, ['−1', 'Keep', '+1']],
+    [3, ['−1', 'Keep', '+1']],
+    [4, ['−1', 'Keep']],
+  ])("limits Harry's change by the cards dealt, not those left: bid %i", (bid, enabled) => {
+    // Round 4, with two cards left in hand.
+    at(
+      { t: 'bidAdjust', actor: 0, deadline: 0 },
+      {
+        config: { ...config, handSizes: [1, 2, 3, 4] },
+        round: 3,
+        handCounts: [2, 2, 2],
+        bids: [bid, 1, 1],
+      },
+    );
     render(<AbilityPanel g={useStore.getState().view!.game!} />);
-    expect((screen.getByText('−1') as HTMLButtonElement).disabled).toBe(true);
-    fireEvent.click(screen.getByText('+1'));
-    expect(sent[0]).toEqual(['ability', { payload: { ability: 'harry', delta: 1 } }]);
+    const buttons = ['−1', 'Keep', '+1'].map((t) => screen.getByText(t) as HTMLButtonElement);
+    expect(buttons.filter((b) => !b.disabled).map((b) => b.textContent)).toEqual(enabled);
+    fireEvent.click(screen.getByText('Keep'));
+    expect(sent[0]).toEqual(['ability', { payload: { ability: 'harry', delta: 0 } }]);
   });
   it('lets Rosie choose the leader, and only the actor sees a prompt', () => {
     at({ t: 'ability', ability: 'rosie', actor: 0, deadline: 0 });
