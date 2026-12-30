@@ -271,6 +271,23 @@ describe('Table', () => {
     fireEvent.click(screen.getByText('Escape'));
     expect(sent.at(-1)).toEqual(['play', { card: 67, as: 'escape' }]);
   });
+  it('hides and shows the icons on the cards, and remembers the choice', () => {
+    localStorage.removeItem('sk:card-icons');
+    const g = game({ phase: { t: 'playing', turn: 0, deadline: 0 }, hand: [1, 15], ranks: null });
+    useStore.setState({ view: room({ status: 'playing', game: g }) });
+    const hidden = (c: HTMLElement) => c.querySelector('.table-screen.no-card-icons') !== null;
+    const first = render(<Table />);
+    const toggle = screen.getByRole('button', { name: 'Card icons' });
+    expect(toggle.getAttribute('aria-pressed')).toBe('true');
+    expect(hidden(first.container)).toBe(false);
+    fireEvent.click(toggle);
+    expect(toggle.getAttribute('aria-pressed')).toBe('false');
+    expect(hidden(first.container)).toBe(true);
+    cleanup();
+    expect(hidden(render(<Table />).container)).toBe(true);
+    fireEvent.click(screen.getByRole('button', { name: 'Card icons' }));
+    expect(localStorage.getItem('sk:card-icons')).toBe('on');
+  });
   it('ignores clicks on cards that are not legal', () => {
     const g = game({
       phase: { t: 'playing', turn: 0, deadline: Date.now() + 20000 },

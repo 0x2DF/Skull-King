@@ -865,6 +865,8 @@ input[type='range'] {
   height: 100dvh;
   /* Card width follows the window height, so the board never needs scrolling. */
   --cw: clamp(62px, 12.5vh, 118px);
+  /* Cards in your own hand. */
+  --hw: var(--cw);
 }
 .topbar {
   display: grid;
@@ -932,6 +934,7 @@ input[type='range'] {
   color: var(--bad);
 }
 .abandon svg,
+.card-icons-btn svg,
 .pause-btn svg {
   width: 16px;
   height: 16px;
@@ -1324,13 +1327,13 @@ button.card.dimmed {
 .hand.fan {
   gap: 0;
   padding: 18px 14px 14px;
-  min-height: calc(var(--cw) * 1.44 + 32px);
+  min-height: calc(var(--hw) * 1.44 + 32px);
   overflow-y: hidden;
 }
 .hand-slot {
   /* Slots shrink before the row scrolls, so a big hand overlaps like a held one. */
-  flex: 0 1 calc(var(--cw) + 4px);
-  min-width: calc(var(--cw) * 0.5);
+  flex: 0 1 calc(var(--hw) + 4px);
+  min-width: 0;
   position: relative;
   rotate: calc(var(--off) * 1.4deg);
   translate: 0 calc(var(--off) * var(--off) * 0.5px);
@@ -1343,7 +1346,7 @@ button.card.dimmed {
   z-index: 2;
 }
 .hand.fan .card {
-  width: var(--cw);
+  width: var(--hw);
 }
 .hand.fan button.card:hover:not(.dimmed),
 .hand.fan button.card:focus-visible:not(.dimmed) {
@@ -1354,10 +1357,86 @@ button.card.dimmed {
     0 0 0 2px var(--gold-hi),
     0 0 14px var(--gold);
 }
+/*
+ * Too many cards for the screen: a fan swiped sideways that settles on a card. The padding lets the
+ * first and last cards reach the middle. swipeFan.ts poses the cards as it scrolls.
+ */
+.hand.swipe {
+  --edge: calc(50% - var(--hw) / 2);
+  justify-content: flex-start;
+  padding: 22px var(--edge) 14px;
+  scroll-padding-left: var(--edge);
+  scroll-snap-type: x mandatory;
+  scrollbar-width: none;
+  touch-action: pan-x;
+  user-select: none;
+  cursor: grab;
+  mask-image: linear-gradient(90deg, #0000, #000 20px calc(100% - 20px), #0000);
+}
+.hand.swipe.dragging {
+  scroll-snap-type: none;
+  cursor: grabbing;
+}
+.hand.swipe .hand-slot {
+  flex: 0 0 calc(var(--hw) * 0.42);
+  z-index: auto;
+  rotate: none;
+  translate: none;
+  scroll-snap-align: start;
+}
+.hand.swipe .hand-slot:last-child {
+  flex-basis: var(--hw);
+}
+.hand-pose {
+  width: var(--hw);
+  transform-origin: 50% 130%;
+}
+.hand.swipe button.card:is(:hover, :focus-visible):not(.dimmed) {
+  translate: none;
+}
 /* Not your turn: the cards stay readable, so you can plan and bid. */
 .hand.waiting .card.dimmed img,
-.hand.waiting .card.dimmed .suit-badge {
+.hand.waiting .card.dimmed .card-tag {
   filter: none;
+}
+
+/* Down the left edge of a card in hand, the part its neighbours leave uncovered. */
+.card-tag {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: calc(var(--hw) * 0.31);
+  padding: 4px 0 6px;
+  display: grid;
+  justify-items: center;
+  gap: 3px;
+  border-radius: 6px 0 9px 0;
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.53);
+  font:
+    800 calc(var(--hw) * 0.19) / 1 system-ui,
+    sans-serif;
+  pointer-events: none;
+}
+.card-tag svg {
+  width: 72%;
+}
+.card-tag i {
+  writing-mode: vertical-rl;
+  font-style: normal;
+  font-weight: 700;
+  font-size: calc(var(--hw) * 0.11);
+  white-space: nowrap;
+}
+/* Hidden from the top bar, leaving only the art. */
+.no-card-icons :is(.card-tag, .suit-badge) {
+  display: none;
+}
+/* A card you can't play now is darker, but still readable. */
+.hand.turn .card.dimmed img {
+  filter: brightness(0.6);
+}
+.hand.turn .card.dimmed .card-tag {
+  filter: brightness(0.8);
 }
 
 .suit-badge {
@@ -1379,11 +1458,6 @@ button.card.dimmed {
 .suit-badge svg {
   width: 0.9em;
   height: 0.9em;
-}
-/* Keep the badge in the part of the card that stays uncovered in a crowded hand. */
-.hand.fan .suit-badge {
-  left: 6%;
-  transform: none;
 }
 .card.small .suit-badge {
   font-size: 0.6rem;
@@ -1902,6 +1976,7 @@ table.scores tr.miss td:nth-child(7) {
 @media (max-width: 560px) {
   .table-screen {
     --cw: 58px;
+    --hw: clamp(84px, 14.5vh, 104px);
   }
   .topbar {
     grid-template-columns: auto 1fr auto;
@@ -1910,6 +1985,15 @@ table.scores tr.miss td:nth-child(7) {
   }
   .wordmark {
     font-size: 1rem;
+  }
+  .voyage-label {
+    font-size: 0.8rem;
+  }
+  .topbar-end {
+    gap: 4px;
+  }
+  .topbar-end .btn {
+    padding-inline: 0.5em;
   }
   .room-tag {
     border: none;

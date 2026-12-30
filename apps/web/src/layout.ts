@@ -31,3 +31,23 @@ export function flyFrom(rel: number, n: number, radius = 120): { x: number; y: n
   const len = Math.hypot(dx, dy) || 1;
   return { x: (dx / len) * radius, y: (dy / len) * radius };
 }
+
+/**
+ * Whether a hand lies side by side, or has to be swiped through. Five cards or fewer always lie
+ * side by side; more do when over half of each stays in sight, as on a computer.
+ */
+export const handFits = (n: number, width: number, card: number): boolean =>
+  n <= 5 || (width - card - 28) / (n - 1) >= card * 0.55;
+
+/**
+ * Where a card sits in the swiped fan, `d` cards from the middle one. `aside` is how far the cards
+ * to the right step away, so that the middle card is never covered.
+ */
+export function fanPose(d: number, aside: number): { x: number; y: number; tilt: number } {
+  const near = Math.max(0, 1 - Math.abs(d));
+  return {
+    x: Math.min(1, Math.max(0, d)) * aside,
+    y: Math.min(16, d * d * 0.7) - near * 12,
+    tilt: Math.max(-7, Math.min(7, d * 1.2)),
+  };
+}
