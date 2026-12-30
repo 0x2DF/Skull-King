@@ -3239,3 +3239,450 @@ table.board {
   border-radius: 12px;
   box-shadow: 0 10px 40px rgba(0, 0, 0, 0.8);
 }
+
+/* ---------- Pirate skills, the cannons and the Tigress ---------- */
+
+.modal.skill {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.skill .modal-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: 560px;
+  max-width: 100%;
+  overflow: hidden; /* the middle scrolls, if anything has to */
+}
+.skill-head {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 12px;
+  align-items: center;
+}
+.skill-head .portrait {
+  width: 64px;
+  height: 64px;
+}
+.skill-head h3 {
+  margin: 0;
+  font-size: 1.35rem;
+  line-height: 1.1;
+}
+.skill-head p {
+  margin: 2px 0 0;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+.skill-time {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+.skill-time .timer {
+  flex: 1;
+  height: 6px;
+  margin: 0;
+  border-radius: 3px;
+}
+.skill-time span {
+  min-width: 2.2em;
+  text-align: right;
+}
+.skill-time.hurry {
+  color: var(--bad);
+  font-weight: 700;
+}
+.skill-time.hurry .timer > div {
+  background: #ff3b30;
+}
+.skill-main {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden auto;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-evenly;
+  gap: 10px;
+  /* Room for outlines, which the scrolling box would cut off. */
+  margin: -4px;
+  padding: 4px;
+}
+.skill-foot {
+  display: grid;
+  gap: 8px;
+}
+.skill-foot .btn {
+  min-height: 46px;
+}
+.skill-note {
+  margin: 0;
+  text-align: center;
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+.skill-standing {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 7px 10px;
+  border-radius: 10px;
+  background: rgba(18, 10, 34, 0.55);
+  font-size: 0.86rem;
+  line-height: 1.35;
+}
+.skill-standing > span {
+  flex: none;
+}
+.skill-standing b {
+  color: var(--gold-hi);
+  font-size: 1rem;
+}
+/* A long hand overlaps instead of growing. */
+.skill-standing > div {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  justify-content: flex-end;
+}
+.skill-standing > div > span {
+  flex: 0 1 34px;
+  min-width: 0;
+}
+.skill-standing > div > span:last-child {
+  flex-shrink: 0;
+  flex-basis: 30px;
+}
+.skill-standing .card {
+  width: 30px;
+}
+.skill-standing .suit-badge {
+  display: none;
+}
+
+.skill-pick {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 14px;
+  align-items: center;
+  padding: 8px 12px;
+  text-align: left;
+  border: 2px solid var(--line);
+  border-radius: 12px;
+  background: rgba(18, 10, 34, 0.5);
+}
+.skill-pick:hover {
+  border-color: var(--gold);
+}
+.skill-pick[aria-pressed='true'] {
+  border-color: var(--gold);
+  background: rgba(255, 197, 49, 0.16);
+}
+.skill-crew,
+.skill-options {
+  --gap: 6px;
+  --least: 38px;
+  /* The rows share the height there is, and only scroll once they are down to the least. */
+  flex: 1 1 auto;
+  min-height: calc(var(--rows) * (var(--least) + var(--gap)) - var(--gap));
+  display: grid;
+  gap: var(--gap);
+  align-content: center;
+  grid-auto-rows: minmax(var(--least), 72px);
+}
+.skill-options {
+  --gap: 8px;
+  --least: 80px;
+  grid-auto-rows: minmax(var(--least), 130px);
+}
+.skill.sheet .skill-options {
+  --least: 62px;
+  grid-auto-rows: var(--least);
+}
+.skill-crew .skill-pick {
+  grid-template-columns: 24px 36px minmax(0, 1fr) auto;
+  gap: 9px;
+  padding: 0 14px 0 9px;
+}
+.skill-crew .portrait {
+  width: 36px;
+  height: 36px;
+  border-width: 1px;
+}
+.skill-turn {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  font-weight: 700;
+  font-size: 0.85rem;
+  color: var(--parchment-ink);
+  background: var(--parchment);
+}
+[aria-pressed='true'] > .skill-turn {
+  background: var(--gold);
+}
+.skill-name {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-weight: 600;
+}
+.skill-tally {
+  font-weight: 700;
+}
+.skill-tally.met,
+.skill-pick .gain {
+  color: var(--good);
+}
+.skill-tally.over,
+.skill-pick .loss {
+  color: var(--bad);
+}
+
+.skill-options strong {
+  display: block;
+  font-size: 1.15rem;
+}
+.skill-options .muted {
+  font-size: 0.92rem;
+}
+.skill-options small {
+  display: block;
+  color: var(--muted);
+  font-size: 0.78rem;
+}
+.skill-coin {
+  display: grid;
+  place-items: center;
+  width: 54px;
+  height: 54px;
+  border-radius: 50%;
+  border: 2px solid #8a4a0c;
+  font: 700 1.4rem var(--display);
+  color: #3a1d05;
+  background: radial-gradient(circle at 35% 30%, var(--gold-hi), var(--gold) 55%, var(--gold-lo));
+  box-shadow:
+    inset 0 0 0 3px rgba(255, 241, 168, 0.55),
+    0 4px 0 #6b370a;
+}
+.skill-pick.bet {
+  grid-template-columns: 54px 1fr 1fr 1.15fr;
+  gap: 10px;
+  padding: 4px 10px;
+}
+.skill-total {
+  padding-left: 10px;
+  border-left: 1px solid var(--line);
+}
+.skill-total strong {
+  line-height: 1.25;
+}
+.skill-pick.load {
+  grid-template-columns: repeat(3, 1fr);
+  gap: 4px 10px;
+  align-content: center;
+}
+.skill-pick.load strong {
+  grid-column: 1 / -1;
+}
+.skill-pick .card-chip {
+  margin: 0;
+  padding: 8px;
+}
+.skill-pick .card-chip svg {
+  display: block;
+  width: 26px;
+  height: 26px;
+}
+
+.skill-new {
+  position: relative;
+  flex: none;
+  align-self: center;
+  display: flex;
+  gap: 16px;
+  margin-top: 12px;
+  padding: 17px 22px 12px;
+  border: 2px solid var(--good);
+  border-radius: 14px;
+  background: rgba(47, 140, 90, 0.28);
+}
+.skill-new > b {
+  position: absolute;
+  top: -12px;
+  left: 50%;
+  translate: -50% 0;
+  padding: 1px 14px;
+  border-radius: 12px;
+  font-size: 0.88rem;
+  color: #0c2a18;
+  background: var(--good);
+}
+.skill-new .skill-card {
+  --hw: min(84px, 11vh);
+}
+.skill-hand {
+  /* The column's width (its container's), shared between the cards of a row. */
+  container-type: inline-size;
+  flex: none;
+  align-self: center;
+  width: 100%;
+  max-width: calc(var(--in-row) * (min(82px, var(--tall, 10vh)) + 6px)); /* full rows */
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px 6px;
+}
+.skill-hand .skill-card {
+  --hw: min(82px, var(--tall, 10vh), (100cqw - (var(--in-row) - 1) * 6px) / var(--in-row) - 0.1px);
+}
+.skill-card {
+  position: relative;
+  display: block;
+}
+.skill-card .card {
+  display: block;
+  width: var(--hw);
+}
+.skill-card .card:hover {
+  translate: none;
+}
+.skill-card.out .card {
+  filter: brightness(0.6);
+}
+.skill-card > svg {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: 80%;
+  color: #ff5a48;
+  filter: drop-shadow(0 1px 3px #000);
+  pointer-events: none;
+}
+
+.skill-specials {
+  flex: none;
+  display: grid;
+  grid-template-columns: repeat(var(--in-a-line), minmax(0, 1fr));
+  gap: 5px;
+}
+.skill-specials button {
+  position: relative;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+.skill-specials .card {
+  width: 100%;
+}
+.skill-specials [aria-pressed='true'] {
+  outline: 3px solid var(--gold);
+  border-radius: 6px;
+}
+/* The pictures tell them apart, and the count sits where the badge would. */
+.skill-specials .suit-badge {
+  display: none;
+}
+.skill-count {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  padding: 0 5px;
+  border-radius: 8px;
+  font: 700 0.75rem/1.5 system-ui;
+  color: #2a1405;
+  background: var(--gold);
+}
+.skill-rule {
+  flex: none;
+  margin: 0;
+  padding: 7px 11px;
+  border-radius: 9px;
+  font-size: 0.85rem;
+  color: var(--parchment-ink);
+  background: var(--parchment);
+}
+/* One strip per suit: overlapping cards, told apart by the tag down their left edge. */
+.skill-strips {
+  flex: 0 1 356px;
+  min-height: 150px;
+  display: grid;
+  gap: 8px;
+  grid-auto-rows: minmax(0, 83px);
+}
+.skill-strips > div {
+  display: grid;
+  grid-template-columns: repeat(14, minmax(0, 1fr));
+  padding-right: 36px;
+  overflow: hidden;
+  border-radius: 6px;
+}
+.skill-strips .card {
+  --hw: 70px;
+  width: 57px;
+}
+.skill-strips .card .card-tag {
+  display: grid; /* even with card icons switched off: nothing else shows the number */
+  padding-block: 3px 4px;
+  gap: 2px;
+}
+
+.skill-watch {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+.skill-watch .portrait {
+  width: 30px;
+  height: 30px;
+  border-width: 1px;
+}
+
+@media (max-width: 640px) {
+  .modal.skill {
+    padding: 0;
+    align-items: stretch;
+  }
+  .skill .modal-body {
+    width: 100%;
+    padding: calc(12px + var(--safe-top)) 12px 12px;
+    border: 0;
+    border-radius: 0;
+  }
+  .skill-new .skill-card {
+    --hw: min(84px, 12.8vh);
+  }
+  .skill-hand {
+    --tall: 11.8vh;
+  }
+  .skill-specials {
+    grid-template-columns: repeat(var(--in-row), minmax(0, 1fr));
+  }
+  .modal.skill.sheet {
+    align-items: flex-end;
+  }
+  .skill.sheet .modal-body {
+    padding-top: 14px;
+    border-top: 3px solid #c9922f;
+    border-radius: 20px 20px 0 0;
+  }
+}
+/* A phone on its side: too low to keep the header and button in view, so all of it scrolls. */
+@media (max-height: 480px) {
+  .skill .modal-body {
+    display: block;
+    overflow: auto;
+  }
+  .skill .modal-body > * + * {
+    margin-top: 10px;
+  }
+  .skill-main {
+    overflow: visible;
+  }
+}

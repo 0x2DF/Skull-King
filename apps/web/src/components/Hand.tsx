@@ -10,8 +10,9 @@ import { cardKind, type CardId } from '@skull-king/engine';
 import { useStore } from '../state/store.ts';
 import { useGameKeys } from '../hooks.ts';
 import { useSwipeFan } from '../swipeFan.ts';
+import { CardBadge } from './CardBadge.tsx';
 import { CardView } from './CardView.tsx';
-import { Modal } from './Modal.tsx';
+import { Skill } from './Skill.tsx';
 
 /** A tap this soon after the bidding ends was still meant to read the card, not to play it. */
 const READING_MS = 600;
@@ -123,26 +124,50 @@ export function Hand({
         ))}
       </div>
       {pickTigress !== null && (
-        <Modal label="Play the Tigress as" onClose={() => setPickTigress(null)}>
-          <h3>Play the Tigress as…</h3>
-          <div className="row">
+        <Skill
+          g={game}
+          seat={game.viewer}
+          face="tigress"
+          title="Tigress"
+          line="Play her as a pirate or an escape."
+          sheet
+          onClose={() => setPickTigress(null)}
+          footer={
+            <button className="btn ghost" onClick={() => setPickTigress(null)}>
+              Cancel
+            </button>
+          }
+        >
+          <div
+            className="skill-options"
+            role="group"
+            aria-label="Play the Tigress as"
+            style={{ '--rows': 2 } as CSSProperties}
+          >
             {(['pirate', 'escape'] as const).map((as) => (
               <button
                 key={as}
-                className="btn"
+                type="button"
+                className="skill-pick"
                 onClick={() => {
                   send('play', { card: pickTigress, as });
                   setPickTigress(null);
                 }}
               >
-                {as === 'pirate' ? 'Pirate' : 'Escape'}
+                <CardBadge
+                  kind={as === 'pirate' ? { kind: 'pirate' } : { kind: 'escape' }}
+                  inline
+                />
+                <span>
+                  <strong>{as === 'pirate' ? 'Pirate' : 'Escape'}</strong>
+                  <span className="muted">
+                    {as === 'pirate' ? 'Beats all numbers and mermaids.' : 'Loses the trick.'}
+                  </span>
+                </span>
               </button>
             ))}
-            <button className="btn ghost" onClick={() => setPickTigress(null)}>
-              Cancel
-            </button>
           </div>
-        </Modal>
+        </Skill>
       )}
     </>
   );

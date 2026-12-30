@@ -30,6 +30,7 @@ import {
   useServerNow,
   useTrickDisplay,
 } from '../hooks.ts';
+import { tally, tricksWon } from '../progress.ts';
 import { useStore, type ChatNotice } from '../state/store.ts';
 import { CardIconsToggle, cardIconsOn } from './CardIconsToggle.tsx';
 import { CardView } from './CardView.tsx';
@@ -46,12 +47,6 @@ import { SoundToggle } from './SoundToggle.tsx';
 
 /** The seat that leads the round's first trick: the one to the dealer's left. */
 const starterOf = (g: GameView) => (g.dealer + 1) % g.seats.length;
-
-const tricksWon = (g: GameView, seat: number) => {
-  let n = 0;
-  for (const t of g.tricks) if (t.done && t.winner === seat) n++;
-  return n;
-};
 
 /** The one seat ahead on points, or null while the top score is shared. */
 const scoreLeader = (g: GameView) => {
@@ -89,8 +84,6 @@ function SeatBadge({ g, seat, rel, leads, says, onChat }: SeatProps) {
   const hurry = !paused && left > 0 && left <= HURRY_MS;
   const bid = g.bids[seat] ?? null;
   const won = tricksWon(g, seat);
-  // How the bid is going, once there is something to say about it.
-  const tally = bid === null || won < bid ? '' : won === bid ? 'met' : 'over';
   return (
     <div
       className={`seat ${active ? 'active' : ''} ${hurry ? 'hurry' : ''} ${me ? 'me' : ''}`}
@@ -133,7 +126,7 @@ function SeatBadge({ g, seat, rel, leads, says, onChat }: SeatProps) {
           </span>
         )}
       </div>
-      <div className={`seat-stats ${tally}`}>
+      <div className={`seat-stats ${tally(bid, won)}`}>
         {bid !== null ? (
           <>
             bid {bid} · won {won}
