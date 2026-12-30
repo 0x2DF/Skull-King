@@ -1,5 +1,6 @@
 import { motion } from 'framer-motion';
 import { cardKind, type CardId } from '@skull-king/engine';
+import { CardTag } from './CardTag.tsx';
 import { SuitBadge } from './SuitBadge.tsx';
 import { artId, artUrl, cardLabel, CARD_BACK } from '../cards.ts';
 
@@ -13,9 +14,21 @@ interface Props {
   /** Where the card flies in from, as an offset in px. */
   from?: { x: number; y: number };
   small?: boolean;
+  /** Label the card down its left edge instead of with the suit badge, for a hand that overlaps. */
+  tag?: boolean;
 }
 
-export function CardView({ card, as, faceDown, dimmed, highlight, onClick, from, small }: Props) {
+export function CardView({
+  card,
+  as,
+  faceDown,
+  dimmed,
+  highlight,
+  onClick,
+  from,
+  small,
+  tag,
+}: Props) {
   const src = artUrl(faceDown || card === undefined ? CARD_BACK : artId(card));
   const label = faceDown || card === undefined ? 'Face-down card' : cardLabel(card, as);
   const cls = ['card', small && 'small', dimmed && 'dimmed', highlight && 'highlight']
@@ -27,7 +40,8 @@ export function CardView({ card, as, faceDown, dimmed, highlight, onClick, from,
   const img = (
     <>
       <img src={src} alt="" draggable={false} />
-      {kind?.kind === 'number' && <SuitBadge suit={kind.suit} value={kind.value} />}
+      {tag && kind && <CardTag kind={kind} />}
+      {!tag && kind?.kind === 'number' && <SuitBadge suit={kind.suit} value={kind.value} />}
       {/* The Tigress keeps its picture either way: the ribbon says what it was played as. */}
       {kind?.kind === 'tigress' && as && (
         <span className={`ribbon ${as}`} aria-hidden="true">

@@ -1,7 +1,7 @@
 import type { Suit } from '@skull-king/engine';
 
 // Colour-blind-safe (Okabe–Ito), and each suit has its own shape so colour is never needed.
-const SUITS: Record<Suit, { fill: string; ink: string; path: string }> = {
+export const SUITS: Record<Suit, { fill: string; ink: string; path: string }> = {
   // feather
   parrot: { fill: '#009E73', ink: '#fff', path: 'M17 3C9 4 6 9 6 15l-3 6 2 1 3-5c6 0 10-6 9-14z' },
   // chest

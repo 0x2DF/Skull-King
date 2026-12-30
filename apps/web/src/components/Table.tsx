@@ -4,6 +4,7 @@ import { resolveTrick, type GameView, type Trick } from '@skull-king/engine';
 import { NARROW, flyFrom, flyFromTop, seatColumns, seatPosition, trickGrid } from '../layout.ts';
 import { useGameKeys, useMediaQuery, useServerNow, useTrickDisplay } from '../hooks.ts';
 import { useStore } from '../state/store.ts';
+import { CardIconsToggle, cardIconsOn } from './CardIconsToggle.tsx';
 import { CardView } from './CardView.tsx';
 import { AbilityPanel } from './Ability.tsx';
 import { Hand } from './Hand.tsx';
@@ -317,6 +318,7 @@ export function Table() {
   const view = useStore((s) => s.view);
   const solo = useStore((s) => s.solo);
   const g = view?.game;
+  const [cardIcons, setCardIcons] = useState(cardIconsOn);
   const { trick, held } = useTrickDisplay(g?.tricks ?? [], g?.round ?? 0);
   if (!view || !g) return null;
   const n = g.seats.length;
@@ -335,7 +337,7 @@ export function Table() {
       : '';
 
   return (
-    <div className="table-screen">
+    <div className={`table-screen ${cardIcons ? '' : 'no-card-icons'}`}>
       <header className="topbar">
         <span className="wordmark">Skull King</span>
         <div className="voyage">
@@ -355,6 +357,7 @@ export function Table() {
           {!solo && <span className="room-tag">Room {view.code}</span>}
           {solo && <PauseGame paused={view.paused} />}
           <AbandonShip code={view.code} />
+          <CardIconsToggle on={cardIcons} onChange={setCardIcons} />
           <SoundToggle />
         </span>
       </header>

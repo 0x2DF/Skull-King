@@ -2,6 +2,7 @@ import { useCallback, useRef, useState, type CSSProperties, type KeyboardEvent }
 import { cardKind, type CardId } from '@skull-king/engine';
 import { useStore } from '../state/store.ts';
 import { useGameKeys } from '../hooks.ts';
+import { useSwipeFan } from '../swipeFan.ts';
 import { CardView } from './CardView.tsx';
 import { Modal } from './Modal.tsx';
 
@@ -10,16 +11,31 @@ export function Hand({ held = false }: { held?: boolean }) {
   const send = useStore((s) => s.send);
   const [pickTigress, setPickTigress] = useState<CardId | null>(null);
   const hand = useRef<HTMLDivElement>(null);
+  const seated = game && game.viewer !== 'spectator';
+  const fan = useSwipeFan(hand, seated ? game.hand.length : 0, game?.round ?? 0);
+  const { centre } = fan;
+  const focusCard = useCallback(
+    (cards: HTMLButtonElement[], card: HTMLButtonElement | undefined) => {
+      if (!card) return;
+      // The fan brings the card to the middle itself; the browser would only nudge it into view.
+      card.focus({ preventScroll: true });
+      centre(cards.indexOf(card));
+    },
+    [centre],
+  );
   // With nothing focused, an arrow key jumps into the hand.
   useGameKeys(
-    useCallback((e) => {
-      if (e.target !== document.body || (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight')) return;
-      const cards = [...(hand.current?.querySelectorAll<HTMLButtonElement>('button.card') ?? [])];
-      const playable = cards.filter((c) => !c.classList.contains('dimmed'));
-      const list = playable.length ? playable : cards;
-      list[e.key === 'ArrowRight' ? 0 : list.length - 1]?.focus();
-      e.preventDefault();
-    }, []),
+    useCallback(
+      (e) => {
+        if (e.target !== document.body || (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight')) return;
+        const cards = [...(hand.current?.querySelectorAll<HTMLButtonElement>('button.card') ?? [])];
+        const playable = cards.filter((c) => !c.classList.contains('dimmed'));
+        const list = playable.length ? playable : cards;
+        focusCard(cards, list[e.key === 'ArrowRight' ? 0 : list.length - 1]);
+        e.preventDefault();
+      },
+      [focusCard],
+    ),
   );
   if (!game || game.viewer === 'spectator') return null;
 
@@ -37,18 +53,19 @@ export function Hand({ held = false }: { held?: boolean }) {
     const items = [...e.currentTarget.querySelectorAll<HTMLButtonElement>('button.card')];
     const i = items.indexOf(document.activeElement as HTMLButtonElement);
     const next = items[(i + (e.key === 'ArrowRight' ? 1 : -1) + items.length) % items.length];
-    next?.focus();
+    focusCard(items, next);
     e.preventDefault();
   };
 
   return (
     <>
       <div
-        className={`hand fan ${myTurn ? 'turn' : 'waiting'}`}
+        className={`hand fan ${fan.swipe ? 'swipe' : ''} ${myTurn ? 'turn' : 'waiting'}`}
         ref={hand}
         role="group"
         aria-label="Your hand"
         onKeyDown={onKey}
+        {...fan.handlers}
       >
         {game.hand.map((c, i) => (
           <div
@@ -57,11 +74,14 @@ export function Hand({ held = false }: { held?: boolean }) {
             // Distance from the middle of the hand, which sets the tilt of the fan.
             style={{ '--off': i - (game.hand.length - 1) / 2 } as CSSProperties}
           >
-            <CardView
-              card={c}
-              dimmed={!myTurn || !game.legal.includes(c)}
-              onClick={() => play(c)}
-            />
+            <div className="hand-pose">
+              <CardView
+                card={c}
+                tag
+                dimmed={!myTurn || !game.legal.includes(c)}
+                onClick={() => play(c)}
+              />
+            </div>
           </div>
         ))}
       </div>
