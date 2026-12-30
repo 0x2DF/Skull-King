@@ -1459,6 +1459,15 @@ button.card.dimmed {
   width: 0.9em;
   height: 0.9em;
 }
+.suit-badge svg:only-child {
+  width: 1.3em;
+  height: 1.3em;
+}
+/* A played Tigress has her ribbon at the bottom, so her badge goes to the top. */
+.suit-badge:has(+ .ribbon) {
+  top: 5%;
+  bottom: auto;
+}
 .card.small .suit-badge {
   font-size: 0.6rem;
   padding: 0 3px;
@@ -1595,6 +1604,40 @@ button.card.dimmed {
 .log .log-scores {
   color: #6d4c2a;
   font-style: italic;
+}
+/* Names keep their picture beside them when a line wraps. */
+.log-player,
+.log-card {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  vertical-align: middle;
+}
+.log-player {
+  font-weight: 600;
+}
+.log .portrait {
+  width: 20px;
+  height: 20px;
+  border-width: 1px;
+  box-shadow: none;
+}
+.card-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  flex: none;
+  padding: 2px 4px;
+  border-radius: 5px;
+  box-shadow: 0 0 0 1px rgba(56, 34, 15, 0.45);
+  font:
+    700 0.75rem/1.2 system-ui,
+    sans-serif;
+  vertical-align: middle;
+}
+.card-chip svg {
+  width: 14px;
+  height: 14px;
 }
 .chat {
   display: grid;

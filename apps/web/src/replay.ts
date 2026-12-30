@@ -1,6 +1,6 @@
 import { createGame, isError, reduce, type GameState } from '@skull-king/engine';
 import type { Replay } from '@skull-king/protocol';
-import { describeEvent } from './state/log.ts';
+import { describeEvent, logText } from './state/log.ts';
 
 export interface Frame {
   state: GameState;
@@ -24,7 +24,10 @@ export function buildFrames(replay: Replay): Frame[] | null {
     state = r.state;
     // Resuming a paused game only restarts the clock: there is nothing to see.
     if (action.t === 'resume') continue;
-    const lines = r.events.flatMap((e) => describeEvent(names, e) ?? []);
+    const lines = r.events.flatMap((e) => {
+      const entry = describeEvent(names, e);
+      return entry ? [logText(entry)] : [];
+    });
     frames.push({ state, lines });
   }
   return frames.length ? frames : null;

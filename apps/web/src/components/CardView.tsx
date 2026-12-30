@@ -1,7 +1,7 @@
 import { motion } from 'framer-motion';
 import { cardKind, type CardId } from '@skull-king/engine';
+import { CardBadge } from './CardBadge.tsx';
 import { CardTag } from './CardTag.tsx';
-import { SuitBadge } from './SuitBadge.tsx';
 import { artId, artUrl, cardLabel, CARD_BACK } from '../cards.ts';
 
 interface Props {
@@ -14,7 +14,7 @@ interface Props {
   /** Where the card flies in from, as an offset in px. */
   from?: { x: number; y: number };
   small?: boolean;
-  /** Label the card down its left edge instead of with the suit badge, for a hand that overlaps. */
+  /** Label the card down its left edge instead of with a badge, for a hand that overlaps. */
   tag?: boolean;
 }
 
@@ -40,8 +40,7 @@ export function CardView({
   const img = (
     <>
       <img src={src} alt="" draggable={false} />
-      {tag && kind && <CardTag kind={kind} />}
-      {!tag && kind?.kind === 'number' && <SuitBadge suit={kind.suit} value={kind.value} />}
+      {kind && (tag ? <CardTag kind={kind} /> : <CardBadge kind={kind} />)}
       {/* The Tigress keeps its picture either way: the ribbon says what it was played as. */}
       {kind?.kind === 'tigress' && as && (
         <span className={`ribbon ${as}`} aria-hidden="true">

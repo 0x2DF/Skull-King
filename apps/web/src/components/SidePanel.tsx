@@ -1,7 +1,12 @@
 import { createContext, useContext, useEffect, useRef, useState } from 'react';
-import type { GameConfig } from '@skull-king/engine';
-import { artUrl } from '../cards.ts';
-import { useStore } from '../state/store.ts';
+import { cardKind, type GameConfig } from '@skull-king/engine';
+import { artUrl, cardLabel } from '../cards.ts';
+import { useMediaQuery } from '../hooks.ts';
+import { SHEET } from '../layout.ts';
+import type { LogPart } from '../state/log.ts';
+import { useStore, type LogLine } from '../state/store.ts';
+import { CardBadge } from './CardBadge.tsx';
+import type { SpecialKind } from './cardFaces.tsx';
 import { Icon } from './Icon.tsx';
 import { MuteButton, useMute } from './Mute.tsx';
 import { Portrait } from './Portrait.tsx';
@@ -113,38 +118,45 @@ const CardIcons = ({ name, art }: { name: string; art: readonly number[] }) => {
 
 /** `option` names the room setting that adds the card; cards without one are always in. */
 const SPECIALS: {
+  kind: SpecialKind;
   name: string;
   art: number[];
   option?: keyof GameConfig['cards'];
   effect: string;
 }[] = [
   {
+    kind: 'escape',
     name: 'Escape',
     art: [66],
     effect: 'Loses the trick. If only Escapes and Loot are played, the first one wins.',
   },
   {
+    kind: 'pirate',
     name: 'Pirates',
     art: [6, 2, 5, 4, 3],
     effect: 'Beat all numbers and mermaids. +20 for each mermaid captured.',
   },
   {
+    kind: 'skullKing',
     name: 'Skull King',
     art: [1],
     effect: 'Beats numbers and pirates. +30 for each pirate captured.',
   },
   {
+    kind: 'mermaid',
     name: 'Mermaids',
     art: [8, 9],
     effect: 'Beat numbers and the Skull King. +40 for capturing the Skull King.',
   },
   {
+    kind: 'tigress',
     name: 'Tigress',
     art: [7],
     option: 'tigress',
     effect: 'Played as a Pirate or an Escape, your choice. It has no pirate skill.',
   },
   {
+    kind: 'loot',
     name: 'Loot',
     art: [71],
     option: 'loot',
@@ -152,12 +164,14 @@ const SPECIALS: {
       'Plays like an Escape. If you and the trick’s winner both hit your bids, you each get +20.',
   },
   {
+    kind: 'kraken',
     name: 'Kraken',
     art: [73],
     option: 'kraken',
     effect: 'Nobody wins the trick. The player to the left of the Kraken leads next.',
   },
   {
+    kind: 'whale',
     name: 'White Whale',
     art: [74],
     option: 'whale',
@@ -229,13 +243,13 @@ export function Rules() {
         <details>
           <summary>Special card effects</summary>
           <dl>
-            {SPECIALS.map(({ name, art, option, effect }) => {
+            {SPECIALS.map(({ kind, name, art, option, effect }) => {
               const off = option !== undefined && !config?.cards[option];
               return (
                 <div key={name} className={off ? 'off' : ''}>
                   <CardIcons name={name} art={art} />
                   <dd>
-                    {effect} {off && <OffTag />}
+                    <CardBadge kind={{ kind }} inline /> {effect} {off && <OffTag />}
                   </dd>
                 </div>
               );
@@ -283,15 +297,33 @@ function Standings() {
   );
 }
 
-/** Which kind of news a log line is, so rounds and winners stand out. */
-const logKind = (text: string): string =>
-  text.startsWith('Round ')
-    ? 'log-round'
-    : text.endsWith('won the trick')
-      ? 'log-win'
-      : text.startsWith('Scores:')
-        ? 'log-scores'
-        : '';
+function LogPiece({ part }: { part: LogPart }) {
+  const members = useStore((s) => s.view?.members);
+  if (typeof part === 'string') return part;
+  if ('player' in part) {
+    const { id, name, avatar } = part.player;
+    return (
+      <span className="log-player">
+        <Portrait avatar={members?.find((m) => m.id === id)?.avatar ?? avatar} />
+        {name}
+      </span>
+    );
+  }
+  return (
+    <span className="log-card">
+      <CardBadge kind={cardKind(part.card)} inline />
+      {cardLabel(part.card, part.as)}
+    </span>
+  );
+}
+
+const LogRow = ({ line }: { line: LogLine }) => (
+  <p className={line.kind ? `log-${line.kind}` : ''}>
+    {line.parts.map((part, i) => (
+      <LogPiece key={i} part={part} />
+    ))}
+  </p>
+);
 
 export function SidePanel() {
   const [tab, setTab] = useState<Tab>('log');
@@ -299,11 +331,26 @@ export function SidePanel() {
   const [open, setOpen] = useState(false);
   const log = useStore((s) => s.log);
   const end = useRef<HTMLDivElement>(null);
+  const side = useRef<HTMLElement>(null);
+  const sheet = useMediaQuery(SHEET);
+  // Tapping the game area behind the open sheet closes it, and does nothing else: no card is
+  // played by a tap meant to close. On the element itself, as iOS only reports taps on
+  // something that listens.
+  useEffect(() => {
+    const table = side.current?.parentElement?.querySelector('.felt');
+    if (!sheet || !open || !table) return;
+    const close = (e: Event) => {
+      e.stopPropagation();
+      setOpen(false);
+    };
+    table.addEventListener('click', close, true);
+    return () => table.removeEventListener('click', close, true);
+  }, [sheet, open]);
   useEffect(() => {
     end.current?.scrollIntoView?.({ block: 'nearest' });
   }, [log.length, tab]);
   return (
-    <aside className={`side ${open ? 'open' : ''}`}>
+    <aside ref={side} className={`side ${open ? 'open' : ''}`}>
       <Standings />
       <div className="side-head">
         <div className="tabs" role="tablist">
@@ -337,9 +384,7 @@ export function SidePanel() {
         {tab === 'log' && (
           <div className="log">
             {log.map((l) => (
-              <p key={l.id} className={logKind(l.text)}>
-                {l.text}
-              </p>
+              <LogRow key={l.id} line={l} />
             ))}
             <div ref={end} />
           </div>

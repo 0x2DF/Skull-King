@@ -14,7 +14,7 @@ import {
 } from '../net/socket.ts';
 import { cueFor, playCue } from '../sound.ts';
 import { applyEvent } from './events.ts';
-import { describeEvent } from './log.ts';
+import { describeEvent, type LogEntry } from './log.ts';
 
 export interface ChatLine {
   from: string;
@@ -27,9 +27,8 @@ export interface Toast {
   id: number;
   text: string;
 }
-export interface LogLine {
+export interface LogLine extends LogEntry {
   id: number;
-  text: string;
 }
 
 interface State {
@@ -147,13 +146,13 @@ export const useStore = create<State>((set, get) => ({
         }
         const e = msg.payload;
         const next = applyEvent(view, e);
-        const text = describeEvent(next, e);
+        const entry = describeEvent(next, e);
         const cue = cueFor(next, e);
         if (cue) playCue(cue);
         set((s) => ({
           view: e.e === 'roomClosed' ? null : next,
           seq: n,
-          log: text ? [...s.log, { id: nextId++, text }].slice(-200) : s.log,
+          log: entry ? [...s.log, { id: nextId++, ...entry }].slice(-200) : s.log,
           chat: e.e === 'chat' ? [...s.chat, e].slice(-200) : s.chat,
           toasts:
             e.e === 'roomClosed'
