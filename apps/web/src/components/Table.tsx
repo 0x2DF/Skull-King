@@ -10,6 +10,7 @@ import {
 import { resolveTrick, type CardId, type GameView, type Trick } from '@skull-king/engine';
 import {
   NARROW,
+  TRICK_GAP as gap,
   flyFrom,
   flyFromTop,
   seatColumns,
@@ -213,13 +214,13 @@ function CenterTrick({
         trickCardWidth({ width: room.clientWidth, height: room.clientHeight }, { cols, rows }),
       );
     measure();
+    if (typeof ResizeObserver === 'undefined') return;
     const watch = new ResizeObserver(measure);
     watch.observe(room);
     return () => watch.disconnect();
   }, [narrow, cols, rows]);
-  const gap = 8;
   const plays = trick?.plays.length ?? 0;
-  const cell = narrow && cardW !== null ? { w: cardW, h: (cardW * 430) / 300 + 20 } : null;
+  const cell = narrow && cardW !== null ? { w: cardW, h: (cardW * 430) / 300 } : null;
   const sized: CSSProperties | undefined = cell
     ? ({
         '--cols': cols,
@@ -479,7 +480,11 @@ export function Table() {
             </div>
           </div>
           <div className={`dock ${myTurn ? 'mine' : ''}`}>
-            <p className={`status ${myTurn ? 'mine' : ''}`} role="status">
+            {/* `hold`: on a phone the line keeps its room while empty, so the cards don't resize. */}
+            <p
+              className={`status ${myTurn ? 'mine' : ''} ${held || g.phase.t === 'playing' ? 'hold' : ''}`}
+              role="status"
+            >
               {status}
             </p>
             <BidPicker g={g} />
