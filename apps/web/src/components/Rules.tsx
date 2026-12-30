@@ -4,6 +4,7 @@ import {
   CARD_RULES,
   PIRATE_SKILLS,
   isOff,
+  listed,
   ruleOf,
   searchRules,
   type CardRule as Rule,
@@ -70,7 +71,7 @@ export function Rules() {
     return () => window.removeEventListener('keydown', close);
   }, [shown]);
   const searching = query.trim() !== '';
-  const found = searching ? searchRules(query) : [];
+  const found = searching ? searchRules(query, config) : [];
   return (
     <div className="rules">
       {shown !== null && (
@@ -128,7 +129,7 @@ export function Rules() {
             In a game, tap a card on the table to read its rule. For one in your hand, tap it during
             the bidding, or hold it or right-click it at any time.
           </p>
-          <RuleRows rules={CARD_RULES} onPeek={setShown} />
+          <RuleRows rules={listed(CARD_RULES, config)} onPeek={setShown} />
           <p>If both the Kraken and the White Whale are played, the second one decides.</p>
         </details>
         <details>

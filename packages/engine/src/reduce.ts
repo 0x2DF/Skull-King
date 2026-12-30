@@ -1,12 +1,23 @@
 import { buildDeck, cardKind } from './cards.ts';
 import { validateConfig } from './config.ts';
+import { afterTrick } from './effects.ts';
 import { nextInt, seedToState, shuffle } from './rng.ts';
 import { ranks, scoreRound } from './scoring.ts';
-import { legalPlaysFor, trickOutcome } from './trick.ts';
+import {
+  choiceTargets,
+  destroyedPlay,
+  enchanted,
+  isFoggy,
+  legalPlaysFor,
+  playedFaceDown,
+  trickOutcome,
+} from './trick.ts';
 import type {
   AbilityPayload,
   Action,
   CardId,
+  ChoiceCard,
+  ChoicePayload,
   GameConfig,
   GameEvent,
   GameState,
@@ -17,6 +28,7 @@ import type {
   PlayedCard,
   Seat,
   SeatIdx,
+  Suit,
   Trick,
 } from './types.ts';
 
@@ -170,44 +182,199 @@ function playCard(
     return err('tigressChoiceRequired', 'declare the Tigress as pirate or escape');
   }
 
-  const n = state.seats.length;
   const events: GameEvent[] = [];
   const play = cardKind(card).kind === 'tigress' ? { seat, card, as } : { seat, card };
-  events.push(
-    play.as ? { e: 'cardPlayed', seat, card, as: play.as } : { e: 'cardPlayed', seat, card },
-  );
 
   const hands = state.hands.slice();
   hands[seat] = hand.filter((c) => c !== card);
   const tricks = state.tricks.slice();
   const idx = tricks.length - 1;
   const current = tricks[idx] as Trick;
-  const plays = [...current.plays, play];
+  const declared = play.as && { as: play.as };
+  const hidden = isFoggy(current.plays);
+  if (hidden) {
+    events.push({ e: 'cardHidden', seat }, { e: 'ownCard', seat, card, ...declared, to: seat });
+  } else events.push({ e: 'cardPlayed', seat, card, ...declared });
+  tricks[idx] = { ...current, plays: [...current.plays, play] };
+  const next = { ...state, hands, tricks };
+  // A prompt would give a face-down card away, so it has none.
+  const opened = hidden ? null : openChoice(next, cardKind(card).kind, seat, now);
+  return opened ? { state: opened, events } : continueTrick(next, now, events);
+}
 
-  if (plays.length < n) {
-    tricks[idx] = { ...current, plays };
-    const turn = left(state, seat);
-    return {
-      state: {
-        ...state,
-        hands,
-        tricks,
-        phase: { t: 'playing', turn, deadline: now + state.config.timeouts.playMs },
-        turnId: state.turnId + 1,
-      },
-      events,
-    };
+const CHOICE_CARDS: readonly string[] = [
+  'lookout',
+  'navigator',
+  'siren',
+  'underTheTable',
+] satisfies ChoiceCard[];
+const SUITS: readonly Suit[] = ['parrot', 'chest', 'map', 'roger'];
+
+const currentPlays = (state: GameState): PlayedCard[] =>
+  (state.tricks[state.tricks.length - 1] as Trick).plays;
+
+/** Who the choice card in play can be aimed at. */
+const targetsOf = (state: GameState, card: Exclude<ChoiceCard, 'navigator'>, actor: SeatIdx) =>
+  choiceTargets(
+    card,
+    actor,
+    state.hands.map((h) => h.length),
+    currentPlays(state),
+  );
+
+/** The card just played asks its player something. Null when there is nothing to choose. */
+function openChoice(state: GameState, kind: string, actor: SeatIdx, now: number): GameState | null {
+  if (!CHOICE_CARDS.includes(kind)) return null;
+  const card = kind as ChoiceCard;
+  // The Navigator only names a suit when it leads.
+  if (card === 'navigator' && currentPlays(state).length > 1) return null;
+  if (card !== 'navigator' && targetsOf(state, card, actor).length === 0) return null;
+  return {
+    ...state,
+    phase: { t: 'choice', card, actor, deadline: now + state.config.timeouts.abilityMs },
+    turnId: state.turnId + 1,
+  };
+}
+
+/** Write a choice onto the card that asked for it, which is the last one played. */
+function markPlay(state: GameState, mark: { suit: Suit } | { target: SeatIdx }): GameState {
+  const trick = state.tricks[state.tricks.length - 1] as Trick;
+  const plays = trick.plays.map((p, i) => (i === trick.plays.length - 1 ? { ...p, ...mark } : p));
+  return { ...state, tricks: [...state.tricks.slice(0, -1), { ...trick, plays }] };
+}
+
+function choose(
+  state: GameState,
+  seat: SeatIdx,
+  payload: ChoicePayload,
+  now: number,
+): ReduceResult {
+  const p = state.phase;
+  if (p.t !== 'choice' && p.t !== 'look' && p.t !== 'swap') {
+    return err('wrongPhase', 'nothing to choose');
   }
+  if (p.actor !== seat && !(p.t === 'swap' && p.target === seat)) {
+    return err('notYourTurn', 'it is not your choice');
+  }
+  if (payload.choice !== (p.t === 'choice' ? p.card : p.t)) {
+    return err('invalidChoice', 'that is not the choice to make');
+  }
+  switch (payload.choice) {
+    case 'look':
+      return continueTrick({ ...state, peeked: null }, now, []);
+    case 'swap':
+      return pickSwap(state, seat, payload.card, now);
+    case 'navigator': {
+      const { suit } = payload;
+      if (!SUITS.includes(suit)) return err('invalidChoice', 'no such suit');
+      return continueTrick(markPlay(state, { suit }), now, [{ e: 'suitNamed', seat, suit }]);
+    }
+  }
+  const { choice, target } = payload;
+  if (!targetsOf(state, choice, seat).includes(target)) {
+    return err('invalidChoice', 'you cannot choose that player');
+  }
+  const events: GameEvent[] = [{ e: 'playerChosen', seat, card: choice, target }];
+  const marked = markPlay(state, { target });
+  if (choice === 'siren') return continueTrick(marked, now, events);
+  const deadline = now + state.config.timeouts.abilityMs;
+  const turnId = state.turnId + 1;
+  if (choice === 'underTheTable') {
+    const picks = state.seats.map(() => null);
+    const phase = { t: 'swap' as const, actor: seat, target, deadline };
+    return { state: { ...marked, picks, phase, turnId }, events };
+  }
+  const hand = state.hands[target] as CardId[];
+  const [at, rngState] = nextInt(state.rngState, hand.length);
+  const card = hand[at] as CardId;
+  events.push({ e: 'cardSeen', seat, target, card, to: seat });
+  const phase = { t: 'look' as const, actor: seat, target, deadline };
+  return { state: { ...marked, rngState, peeked: card, phase, turnId }, events };
+}
 
-  const outcome = trickOutcome(plays, n);
+/** Under the Table: one of the two has picked. The cards change hands once both have. */
+function pickSwap(state: GameState, seat: SeatIdx, card: CardId, now: number): ReduceResult {
+  if (state.phase.t !== 'swap') return err('wrongPhase', 'nothing to swap');
+  const { actor, target } = state.phase;
+  const picks = (state.picks ?? state.seats.map(() => null)).slice();
+  if (picks[seat] != null) return err('alreadyChosen', 'you have already picked a card');
+  if (!state.hands[seat]?.includes(card)) return err('cardNotInHand', 'you do not hold that card');
+  picks[seat] = card;
+  const events: GameEvent[] = [{ e: 'swapPicked', seat }];
+  const mine = picks[actor];
+  const theirs = picks[target];
+  if (mine == null || theirs == null) return { state: { ...state, picks }, events };
+
+  const trade = (hand: CardId[] | undefined, gave: CardId, got: CardId) =>
+    [...(hand ?? []).filter((c) => c !== gave), got].sort((a, b) => a - b);
+  const hands = state.hands.slice();
+  hands[actor] = trade(hands[actor], mine, theirs);
+  hands[target] = trade(hands[target], theirs, mine);
+  events.push(
+    { e: 'cardsSwapped', seat: actor, target },
+    { e: 'ownSwap', seat: actor, other: target, gave: mine, got: theirs, to: actor },
+    { e: 'ownSwap', seat: target, other: actor, gave: theirs, got: mine, to: target },
+  );
+  return continueTrick({ ...state, hands, picks: null }, now, events);
+}
+
+/** The Siren calls: whoever's turn it is plays a random legal card, a Tigress either way. */
+function playEnchanted(state: GameState, seat: SeatIdx, now: number, events: GameEvent[]) {
+  const legal = legalPlays(state, seat);
+  let [at, rngState] = nextInt(state.rngState, legal.length);
+  const card = legal[at] as CardId;
+  let as: 'pirate' | 'escape' | undefined;
+  if (cardKind(card).kind === 'tigress') {
+    [at, rngState] = nextInt(rngState, 2);
+    as = at ? 'pirate' : 'escape';
+  }
+  const r = playCard({ ...state, rngState }, seat, card, as, now);
+  return 'error' in r ? r : { state: r.state, events: [...events, ...r.events] };
+}
+
+/** A card is down and settled: the next player's turn, or the end of the trick. */
+function continueTrick(state: GameState, now: number, events: GameEvent[]): ReduceResult {
+  const { plays } = state.tricks[state.tricks.length - 1] as Trick;
+  if (plays.length === state.seats.length) return finishTrick(state, now, events);
+  const turn = left(state, (plays[plays.length - 1] as PlayedCard).seat);
+  const next: GameState = {
+    ...state,
+    phase: { t: 'playing', turn, deadline: now + state.config.timeouts.playMs },
+    turnId: state.turnId + 1,
+  };
+  return enchanted(plays) === turn
+    ? playEnchanted(next, turn, now, events)
+    : { state: next, events };
+}
+
+/** Everyone has played: find the winner, apply what the cards do after the trick, and go on. */
+function finishTrick(before: GameState, now: number, events: GameEvent[]): ReduceResult {
+  const idx = before.tricks.length - 1;
+  const current = before.tricks[idx] as Trick;
+  const { plays } = current;
+  const outcome = trickOutcome(plays, before.seats.length);
   const winner = outcome.winner === null ? null : (plays[outcome.winner] as PlayedCard).seat;
-  tricks[idx] = { ...current, plays, done: true, winner };
+  if (plays.some((_, i) => playedFaceDown(plays, i))) {
+    events.push({ e: 'cardsRevealed', trick: idx, plays });
+  }
+  const destroyed = destroyedPlay(plays);
+  if (destroyed !== null) {
+    const { seat, card } = plays[destroyed] as PlayedCard;
+    events.push({ e: 'cardDestroyed', trick: idx, seat, card });
+  }
   events.push({ e: 'trickWon', trick: idx, winner });
+  const { events: effects, ...after } = afterTrick(
+    [...before.tricks.slice(0, idx), { ...current, done: true, winner }],
+    before.hands,
+    before.bids as number[],
+  );
+  events.push(...effects);
+  const state: GameState = { ...before, ...after };
   const handSize = state.config.handSizes[state.round] as number;
 
-  if (tricks.length >= handSize) {
+  if (state.tricks.length >= handSize) {
     // Final trick of the round: score it. No pirate ability on the final trick.
-    const result = scoreRound(state.round, handSize, state.bids as number[], tricks, {
+    const result = scoreRound(state.round, handSize, after.bids, state.tricks, {
       scoring: state.config.scoring,
       loads: state.loads,
       wagers: state.wagers,
@@ -216,8 +383,6 @@ function playCard(
     return {
       state: {
         ...state,
-        hands,
-        tricks,
         history: [...state.history, result],
         scores: state.scores.map((sc, i) => sc + (result.seats[i] as { total: number }).total),
         phase: { t: 'roundEnd' },
@@ -227,14 +392,13 @@ function playCard(
     };
   }
 
-  const after: GameState = { ...state, hands, tricks };
   const winnerCard =
     outcome.winner === null ? null : cardKind((plays[outcome.winner] as PlayedCard).card);
   if (state.config.pirateAbilities && winner !== null && winnerCard?.kind === 'pirate') {
-    const opened = openAbility(after, winnerCard.name, winner, now, events);
+    const opened = openAbility(state, winnerCard.name, winner, now, events);
     if (opened) return { state: opened, events };
   }
-  return { state: nextTrick(after, outcome.nextLeader ?? (winner as SeatIdx), now), events };
+  return { state: nextTrick(state, outcome.nextLeader ?? (winner as SeatIdx), now), events };
 }
 
 /** Open the next trick under `leader`. */
@@ -397,7 +561,8 @@ function start(state: GameState, now: number): ReduceResult {
 
 /**
  * Engine fallback when a deadline passes: missing bids become 0 and the lowest legal card is
- * played. The server normally enqueues a smarter bot move before this fires.
+ * played. The server normally enqueues a smarter bot move before this fires. The choices of the
+ * Cursed Seas cards are made at random, so running out the clock says nothing about a hand.
  */
 function timeout(state: GameState, turnId: number, now: number): ReduceResult {
   if (turnId !== state.turnId) return { state, events: [] }; // stale
@@ -443,6 +608,34 @@ function timeout(state: GameState, turnId: number, now: number): ReduceResult {
           : { ability: 'juanita' };
     return useAbility(state, p.actor, payload, now);
   }
+  if (p.t === 'look') return choose(state, p.actor, { choice: 'look' }, now);
+  if (p.t === 'choice') {
+    const any = <T>(options: readonly T[]): [T, GameState] => {
+      const [i, rngState] = nextInt(state.rngState, options.length);
+      return [options[i] as T, { ...state, rngState }];
+    };
+    if (p.card === 'navigator') {
+      const [suit, next] = any(SUITS);
+      return choose(next, p.actor, { choice: 'navigator', suit }, now);
+    }
+    const [target, next] = any(targetsOf(state, p.card, p.actor));
+    return choose(next, p.actor, { choice: p.card, target }, now);
+  }
+  if (p.t === 'swap') {
+    let cur: GameState = state;
+    const events: GameEvent[] = [];
+    // Fixed before the first pick: the last one ends the swap and clears them.
+    const missing = [p.actor, p.target].filter((seat) => state.picks?.[seat] == null);
+    for (const seat of missing) {
+      const hand = cur.hands[seat] as CardId[];
+      const [i, rngState] = nextInt(cur.rngState, hand.length);
+      const r = pickSwap({ ...cur, rngState }, seat, hand[i] as CardId, now);
+      if ('error' in r) return r;
+      cur = r.state;
+      events.push(...r.events);
+    }
+    return { state: cur, events };
+  }
   if (state.phase.t === 'playing') {
     const seat = state.phase.turn;
     const card = legalPlays(state, seat)[0] as CardId;
@@ -473,6 +666,9 @@ function resume(state: GameState, now: number): ReduceResult {
     case 'ability':
     case 'wager':
     case 'bidAdjust':
+    case 'choice':
+    case 'look':
+    case 'swap':
       phase = { ...p, deadline: now + t.abilityMs };
       break;
     default:
@@ -499,6 +695,8 @@ function reduceInner(state: GameState, action: Action): ReduceResult {
       return chooseLoad(state, action.seat, action.load, action.now);
     case 'wager':
       return placeWager(state, action.seat, action.amount, action.now);
+    case 'choose':
+      return choose(state, action.seat, action.payload, action.now);
     case 'ability':
       return useAbility(state, action.seat, action.payload, action.now);
   }

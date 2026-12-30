@@ -30,7 +30,11 @@ export function seatDeadline(g: GameView, seat: number): number | null {
     case 'ability':
     case 'wager':
     case 'bidAdjust':
+    case 'choice':
+    case 'look':
       return p.actor === seat ? p.deadline : null;
+    case 'swap':
+      return (p.actor === seat || p.target === seat) && !g.picked?.[seat] ? p.deadline : null;
     default:
       return null;
   }
@@ -90,7 +94,8 @@ export function useTrickDisplay(
     return () => clearTimeout(id);
   }, [heldKey, holdMs]);
 
-  if (held) return { trick: held.trick, held: true };
+  // The newest version of it: what its cards do next still changes how it counts.
+  if (held) return { trick: (held.key === key && finished) || held.trick, held: true };
   return { trick: last && !last.done ? last : null, held: false };
 }
 

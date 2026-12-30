@@ -8,7 +8,8 @@
     "banners": "node src/banners.ts",
     "board": "node src/board.ts",
     "avatars": "node src/avatars.ts",
-    "audio": "node src/audio.ts"
+    "audio": "node src/audio.ts",
+    "cursed": "node src/cursed.ts"
   },
   "devDependencies": {
     "sharp": "^0.34"

@@ -21,6 +21,7 @@ export type ErrorCode =
   | 'tigressChoiceRequired'
   | 'invalidConfig'
   | 'invalidAbility'
+  | 'invalidChoice'
   | 'alreadyChosen'
   | 'unsupported'
   // Room and transport errors

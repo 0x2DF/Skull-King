@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { CARDS, defaultConfig, type GameView } from '@skull-king/engine';
+import { CARDS, cursedSeas, defaultConfig, type GameView } from '@skull-king/engine';
 import type { RoomView, WireEvent } from '@skull-king/protocol';
 import { CardView } from '../src/components/CardView.tsx';
 import { Rules } from '../src/components/Rules.tsx';
@@ -103,6 +103,9 @@ describe('card icons', () => {
     expect(render(<CardView faceDown />).container.querySelector('.suit-badge')).toBeNull();
   });
   it('stand beside each suit and special card in the rules', () => {
+    // Cursed Seas cards are only listed where they are played with.
+    const config = { ...game.config, cursed: cursedSeas(true) };
+    useStore.setState({ view: { ...view, config, game: { ...game, config } } });
     const { container } = render(<Rules />);
     const icons = [...container.querySelectorAll('.card-chip')].map((c) =>
       c.getAttribute('data-icon'),

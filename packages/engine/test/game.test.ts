@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   buildDeck,
   checkInvariants,
+  cursedSeas,
   createGame,
   defaultConfig,
   defaultHandSizes,
@@ -36,11 +37,12 @@ function bidAll(state: GameState, n = 0, now = 0): GameState {
 }
 
 describe('deck and config', () => {
-  it('has 74 cards in total', () => {
-    expect(FULL_DECK_SIZE).toBe(74);
+  it('has 74 cards in total, and 87 with the Cursed Seas', () => {
+    expect(FULL_DECK_SIZE).toBe(87);
     const all = defaultConfig();
     all.cards = { tigress: true, loot: true, kraken: true, whale: true };
     expect(buildDeck(all)).toHaveLength(74);
+    expect(buildDeck({ ...all, cursed: cursedSeas(true) })).toHaveLength(87);
     expect(buildDeck(defaultConfig())).toHaveLength(69);
   });
   it('has 10 rounds, capped at 8 cards for 8 players', () => {

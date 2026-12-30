@@ -1698,6 +1698,31 @@ body:has(.table-screen) {
   box-shadow: var(--lift);
 }
 
+/* What the trick's cards did besides deciding it. */
+.trick-notes {
+  position: absolute;
+  bottom: 0;
+  z-index: 2;
+  display: grid;
+  justify-items: center;
+  gap: 3px;
+  max-width: 100%;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  pointer-events: none;
+}
+.trick-notes li {
+  max-width: 100%;
+  padding: 2px 12px;
+  border-radius: 999px;
+  text-align: center;
+  font-size: 0.8rem;
+  color: #c9ffe9;
+  background: #17555a;
+  box-shadow: var(--lift);
+}
+
 /* The wooden rail in front of you: whose turn it is, your bid, your hand. */
 .dock {
   background:
@@ -1806,6 +1831,22 @@ button.card:hover:not(.dimmed, .info) {
 .ribbon.escape {
   background: #fbf0d4;
   color: #2a1405;
+}
+/* What a Cursed Seas card named, or what befell a card. Long names are cut short. */
+.ribbon.note {
+  background: #17555a;
+  color: #c9ffe9;
+}
+.ribbon.note > span {
+  overflow: hidden;
+  padding-inline: 2px;
+  font-size: 13cqw;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+/* A Tigress keeps what she was played as: the news goes above it. */
+.ribbon + .ribbon.note {
+  bottom: 38%;
 }
 .card.dimmed img {
   filter: grayscale(0.7) brightness(0.55);
@@ -3076,6 +3117,14 @@ table.board {
     translate: -50%;
     font-size: 0.75rem;
   }
+  .trick-notes {
+    left: 50%;
+    translate: -50%;
+    width: max-content;
+  }
+  .trick-notes li {
+    font-size: 0.7rem;
+  }
   .trick .suit-badge {
     font-size: 0.55rem;
     padding: 0 2px;
@@ -3195,6 +3244,9 @@ table.board {
 }
 :is(.trick, .lesson-stage) .card[data-glow='escape'] {
   --glow: #3d8bff;
+}
+:is(.trick, .lesson-stage) .card[data-glow='cursed'] {
+  --glow: #4ff0c0;
 }
 :is(.trick, .lesson-stage) .card.highlight img {
   outline: 3px solid var(--glow);
@@ -3407,6 +3459,13 @@ table.board {
   gap: 9px;
   padding: 0 14px 0 9px;
 }
+/* Without a number in front. */
+.skill-crew .skill-pick.plain {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+}
+.skill-crew .card-chip {
+  padding: 4px;
+}
 .skill-crew .portrait {
   width: 36px;
   height: 36px;
@@ -3606,6 +3665,15 @@ table.board {
   font-size: 0.85rem;
   color: var(--parchment-ink);
   background: var(--parchment);
+}
+/* The one card the Lookout sees. */
+.skill-peek {
+  flex: none;
+  display: grid;
+  place-items: center;
+}
+.skill-peek .card {
+  width: min(180px, 26vh);
 }
 /* One strip per suit: overlapping cards, told apart by the tag down their left edge. */
 .skill-strips {

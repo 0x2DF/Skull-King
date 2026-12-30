@@ -7,7 +7,14 @@ import {
   useState,
   type CSSProperties,
 } from 'react';
-import { resolveTrick, type CardId, type GameView, type Trick } from '@skull-king/engine';
+import {
+  HIDDEN_CARD,
+  isFoggy,
+  resolveTrick,
+  type CardId,
+  type GameView,
+  type Trick,
+} from '@skull-king/engine';
 import {
   BUBBLES,
   NARROW,
@@ -31,6 +38,7 @@ import {
   useTrickDisplay,
 } from '../hooks.ts';
 import { tally, tricksWon } from '../progress.ts';
+import { cardNote, trickNotes } from '../trickNotes.ts';
 import { useStore, type ChatNotice } from '../state/store.ts';
 import { CardIconsToggle, cardIconsOn } from './CardIconsToggle.tsx';
 import { CardView } from './CardView.tsx';
@@ -226,7 +234,10 @@ function CenterTrick({
   const members = useStore((s) => s.view?.members);
   const n = g.seats.length;
   const me = g.viewer === 'spectator' ? 0 : g.viewer;
-  const winIdx = trick && trick.plays.length ? resolveTrick(trick.plays) : null;
+  // Face-down cards could still change everything, so nothing leads until they are turned over.
+  const open = trick && trick.plays.length > 0 && (trick.done || !isFoggy(trick.plays));
+  const winIdx = open ? resolveTrick(trick.plays, n) : null;
+  const notes = held && trick ? trickNotes(g, trick) : [];
   const narrow = useMediaQuery(NARROW);
   const fly = narrow ? flyFromTop : flyFrom;
   const { cols, rows } = trickGrid(n);
@@ -289,10 +300,12 @@ function CenterTrick({
             key={`${g.round}-${trick.leader}-${i}`}
           >
             <CardView
-              card={p.card}
+              {...(p.card === HIDDEN_CARD
+                ? { faceDown: true }
+                : { card: p.card, onInfo: () => onInfo(p.card) })}
               {...(p.as && { as: p.as })}
+              note={cardNote(g.seats, trick, i)}
               highlight={winIdx === i}
-              onInfo={() => onInfo(p.card)}
               from={fly((p.seat - me + n) % n, n)}
             />
             <span className="trick-name">
@@ -304,6 +317,13 @@ function CenterTrick({
       </AnimatePresence>
       {held && trick?.winner != null && (
         <div className="trick-winner">{g.seats[trick.winner]?.name} wins the trick</div>
+      )}
+      {notes.length > 0 && (
+        <ul className="trick-notes">
+          {notes.map((note) => (
+            <li key={note}>{note}</li>
+          ))}
+        </ul>
       )}
     </div>
   );

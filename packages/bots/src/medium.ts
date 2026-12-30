@@ -1,14 +1,18 @@
 import {
   cardKind,
+  enchanted,
+  HIDDEN_CARD,
   legalPlaysFor,
   resolveTrick,
+  tricksWonBy,
   type CardId,
   type GameView,
   type PlayedCard,
   type SeatIdx,
   type Trick,
 } from '@skull-king/engine';
-import { knowledge, Memory, sampleHands, type Knowledge } from './knowledge.ts';
+import { sensibleChoice, swapPartner } from './choices.ts';
+import { knowledge, Memory, sampleHands, sampleTable, type Knowledge } from './knowledge.ts';
 import { asked, handSizeOf, pick, type Bot, type BotMove, type Rng } from './types.ts';
 
 /**
@@ -37,6 +41,10 @@ export function winChance(card: CardId, as?: 'pirate' | 'escape'): number {
     case 'number':
       if (k.suit === 'roger') return 0.2 + (0.55 * (k.value - 1)) / 13;
       return k.value <= 8 ? (0.04 * k.value) / 8 : 0.05 + (0.35 * (k.value - 8)) / 6;
+    case 'shipsRat':
+      return 0.08; // it needs the Skull King, and no mermaid
+    default:
+      return 0; // the other Cursed Seas cards are as good as Escapes
   }
 }
 
@@ -68,7 +76,8 @@ export function greedyPlay(
 ): PlayedCard | null {
   const legal = legalPlaysFor(hand, plays);
   if (legal.length === 0) return null; // a sampled hand can run dry when few cards are unseen
-  if (rng() < slip) {
+  // Whoever the Siren calls has no say in the matter.
+  if (enchanted(plays) === seat || rng() < slip) {
     const card = pick(legal, rng);
     return played(seat, card, pick(asOptions(card), rng));
   }
@@ -94,7 +103,7 @@ export function greedyPlay(
 const needOf = (view: GameView, seat: SeatIdx): number | null => {
   const bid = view.bids[seat];
   if (bid === null || bid === undefined) return null;
-  return bid - view.tricks.filter((t) => t.done && t.winner === seat).length;
+  return bid - tricksWonBy(view.tricks, seat);
 };
 
 /** Whether a simulated opponent tries to win: from its bid if known, else a coin flip. */
@@ -114,11 +123,12 @@ function chanceNow(view: GameView, k: Knowledge, card: CardId, as: As, rng: Rng)
   const n = k.seats;
   const after = Array.from({ length: n - plays.length - 1 }, (_, j) => (k.me + 1 + j) % n);
   const mine = played(k.me, card, as);
-  if (after.length === 0) return resolveTrick([...plays, mine], n) === plays.length ? 1 : 0;
+  const fog = plays.some((p) => p.card === HIDDEN_CARD);
+  if (after.length === 0 && !fog) return resolveTrick([...plays, mine], n) === plays.length ? 1 : 0;
   let wins = 0;
   for (let i = 0; i < MEDIUM_SAMPLES.play; i++) {
-    const hands = sampleHands(k, after, view.handCounts, rng);
-    const trick = [...plays, mine];
+    const { hands, plays: shown } = sampleTable(k, after, view.handCounts, plays, rng);
+    const trick = [...shown, mine];
     for (const seat of after) {
       const p = greedyPlay(seat, hands.get(seat) ?? [], trick, wantsOf(view, seat, rng), n, rng);
       if (p) trick.push(p);
@@ -157,8 +167,7 @@ function chanceLater(view: GameView, k: Knowledge, card: CardId, samples: number
 const expectedTricks = (view: GameView, k: Knowledge, samples: number, rng: Rng): number =>
   view.hand.reduce((sum, c) => sum + chanceLater(view, k, c, samples, rng), 0);
 
-const wonBy = (view: GameView, seat: number): number =>
-  view.tricks.filter((t) => t.done && t.winner === seat).length;
+const wonBy = (view: GameView, seat: number): number => tricksWonBy(view.tricks, seat);
 
 interface Option {
   card: CardId;
@@ -242,6 +251,24 @@ export function createMediumBot(): Bot {
         }
         case 'juanita':
           return { t: 'ability', payload: { ability: 'juanita' } };
+        case 'navigator':
+        case 'lookout':
+        case 'siren':
+        case 'underTheTable':
+          return { t: 'choose', payload: sensibleChoice(view, k, ask, rng) };
+        case 'look':
+          return { t: 'choose', payload: { choice: 'look' } };
+        case 'swap': {
+          // Part with the card that fits the bid the least.
+          const value = new Map(
+            view.hand.map((c) => [c, chanceLater(view, k, c, MEDIUM_SAMPLES.value, rng)]),
+          );
+          const card = (
+            lowest(view.hand, (c) => (need > 0 ? 1 : -1) * (value.get(c) as number)) as CardId[]
+          )[0] as CardId;
+          memory.gave(card, swapPartner(view) as SeatIdx);
+          return { t: 'choose', payload: { choice: 'swap', card } };
+        }
         case 'play':
           return playMove(view, k, need, rng);
       }

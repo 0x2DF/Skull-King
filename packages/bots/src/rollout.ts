@@ -1,6 +1,9 @@
 import {
+  afterTrick,
+  isCursedId,
   scoreRound,
   trickOutcome,
+  tricksWonBy,
   type CardId,
   type GameView,
   type PlayedCard,
@@ -33,7 +36,8 @@ export interface Rollout {
 
 /**
  * Play the rest of the round out, everyone using the greedy policy towards their bid. `first`,
- * if given, is the viewer's next card. Pirate abilities are not simulated: letting Harry move
+ * if given, is the viewer's next card. What Cursed Seas cards do after a trick is played out too,
+ * but nobody makes the choices some ask for when played. Pirate abilities are not simulated: letting Harry move
  * bids in rollouts made no measurable difference (see PLAN.md, M9).
  */
 export function playOut(
@@ -44,9 +48,10 @@ export function playOut(
   rng: Rng,
 ): Rollout {
   const n = deal.hands.length;
-  const hands = deal.hands.map((h) => h.slice());
-  const tricks = deal.tricks.slice();
-  const won = bids.map((_, s) => tricks.filter((t) => t.winner === s).length);
+  let hands = deal.hands.map((h) => h.slice());
+  let tricks = deal.tricks.slice();
+  let goals = bids.slice();
+  let won = bids.map((_, s) => tricksWonBy(tricks, s));
   let leader = deal.leader;
   let plays = deal.plays.slice();
   let pending = first;
@@ -59,7 +64,7 @@ export function playOut(
         play = pending;
         pending = null;
       } else {
-        const wants = (bids[seat] ?? 0) - (won[seat] ?? 0) > 0;
+        const wants = (goals[seat] ?? 0) - (won[seat] ?? 0) > 0;
         play = greedyPlay(seat, hand, plays, wants, n, rng, ROLLOUT_SLIP);
       }
       if (!play) continue;
@@ -72,10 +77,14 @@ export function playOut(
     const winner = out.winner === null ? null : (plays[out.winner] as PlayedCard).seat;
     tricks.push({ leader, plays, done: true, winner });
     if (winner !== null) won[winner] = (won[winner] ?? 0) + 1;
+    if (plays.some((p) => isCursedId(p.card))) {
+      ({ tricks, hands, bids: goals } = afterTrick(tricks, hands, goals));
+      won = goals.map((_, s) => tricksWonBy(tricks, s));
+    }
     leader = out.nextLeader ?? winner ?? leader;
     plays = [];
   }
-  return { tricks, bids: bids.slice() };
+  return { tricks, bids: goals };
 }
 
 /** What winning the game is worth, in round points, when the last round is played to win. */

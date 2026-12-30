@@ -32,3 +32,4 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm sim -- --games 10000
+      - run: pnpm sim -- --games 5000 --cursed

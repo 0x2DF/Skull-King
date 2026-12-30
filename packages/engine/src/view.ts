@@ -1,5 +1,6 @@
+import { HIDDEN_CARD } from './cards.ts';
 import { ranks } from './scoring.ts';
-import { legalPlaysFor } from './trick.ts';
+import { isFoggy, legalPlaysFor, playedFaceDown } from './trick.ts';
 import type {
   CardId,
   GameConfig,
@@ -38,11 +39,26 @@ export interface GameView {
   peek: CardId[] | null;
   /** The cards Bendt drew while his ability is open (also in `hand`); otherwise empty. */
   drawn: CardId[];
+  /** The Lookout's player, while looking: the card they were shown. Otherwise null or missing. */
+  peeked?: CardId | null;
+  /** Under the Table, while both are picking: who already has, by seat. */
+  picked?: boolean[] | null;
+  /** Another player's face-down card (Fog Bank) reads as `HIDDEN_CARD` until the trick is done. */
   tricks: Trick[];
   /** Cards you may play right now (derived with the shared rules). */
   legal: CardId[];
   /** Final ranks, once the game is over. */
   ranks: number[] | null;
+}
+
+/** The tricks as one seat sees them: cards others have played face down are blanked out. */
+function tricksFor(tricks: Trick[], viewer: SeatIdx | 'spectator'): Trick[] {
+  const last = tricks[tricks.length - 1];
+  if (!last || last.done || !isFoggy(last.plays)) return tricks;
+  const plays = last.plays.map((p, i) =>
+    playedFaceDown(last.plays, i) && p.seat !== viewer ? { seat: p.seat, card: HIDDEN_CARD } : p,
+  );
+  return [...tricks.slice(0, -1), { ...last, plays }];
 }
 
 export function viewFor(state: GameState, viewer: SeatIdx | 'spectator'): GameView {
@@ -90,7 +106,13 @@ export function viewFor(state: GameState, viewer: SeatIdx | 'spectator'): GameVi
       state.phase.actor === viewer
         ? state.drawn
         : [],
-    tricks: state.tricks,
+    ...(state.phase.t === 'look' && {
+      peeked: state.phase.actor === viewer ? (state.peeked ?? null) : null,
+    }),
+    ...(state.phase.t === 'swap' && {
+      picked: state.seats.map((_, seat) => state.picks?.[seat] != null),
+    }),
+    tricks: tricksFor(state.tricks, viewer),
     legal: myTurn ? legalPlaysFor(mine, trick && !trick.done ? trick.plays : []) : [],
     ranks: state.phase.t === 'gameOver' ? ranks(state.scores) : null,
   };

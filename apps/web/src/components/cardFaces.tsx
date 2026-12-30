@@ -1,5 +1,6 @@
 import type { ReactElement } from 'react';
-import type { CardKind, Suit } from '@skull-king/engine';
+import { isCursed } from '@skull-king/engine';
+import type { CardKind, CursedCard, Suit } from '@skull-king/engine';
 
 // Colour-blind-safe (Okabe–Ito), and each suit has its own shape so colour is never needed.
 const SUITS: Record<Suit, { fill: string; ink: string; path: string }> = {
@@ -19,9 +20,77 @@ const SUITS: Record<Suit, { fill: string; ink: string; path: string }> = {
 
 export type SpecialKind = Exclude<CardKind['kind'], 'number'>;
 
+/** A plain silhouette in the current colour. */
+const shape = (d: string) => <path fill="currentColor" fillRule="evenodd" d={d} />;
+const lines = (d: string) => (
+  <path
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="2.4"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    d={d}
+  />
+);
+
+/** The Cursed Seas cards share their colours: the icon tells them apart. Placeholders for now. */
+const CURSED: Record<CursedCard, [name: string, icon: ReactElement]> = {
+  // spyglass
+  lookout: [
+    'Lookout',
+    shape('M2 15l9-5 2 4-9 5zM12 9l5-3 2.500 5-5 3zM18 4.500l3-1.500 3 6-3 1.500z'),
+  ],
+  // compass
+  navigator: [
+    'Navigator',
+    shape(
+      'M12 1a11 11 0 100 22 11 11 0 000-22zm0 3a8 8 0 110 16 8 8 0 010-16zM17 7l-3.500 6.500L7 17l3.500-6.500z',
+    ),
+  ],
+  // banks of fog
+  fogBank: ['Fog Bank', lines('M3 6h12M8 11h13M2 16h14M9 21h11')],
+  // a note
+  siren: ['Siren', shape('M8 3l13-2v15a3.500 3 0 11-3-3V6L11 7.500V19a3.500 3 0 11-3-3z')],
+  // two arrows
+  underTheTable: ['Table swap', lines('M3 8h17l-5-5M21 16H4l5 5')],
+  // a keg
+  powderKeg: [
+    'Powder Keg',
+    shape('M6 2h12c3 6 3 14 0 20H6C3 16 3 8 6 2zM5 7v2h14V7zM5 15v2h14v-2z'),
+  ],
+  // up and down
+  nethersea: ['Nethersea', lines('M7 21V3L3 7M7 3l4 4M17 3v18l-4-4M17 21l4-4')],
+  // a rat
+  shipsRat: [
+    'Rat',
+    shape(
+      'M2 15c1-5 5-8 10-8a3 3 0 015-1c3 1 5 4 6 7l-3 3h-9c-3 0-4 2-2 4l-2 1c-3-2-5-3-5-6zM18 10a1 1 0 100 2 1 1 0 000-2z',
+    ),
+  ],
+  // three heads
+  hydra: ['Hydra', lines('M12 22V4M12 22C5 20 3 14 5 7M12 22c7-2 9-8 7-15M10 4h4M3 7h4M17 7h4')],
+  // a ship
+  ghostShip: [
+    'Ghost Ship',
+    shape('M11 1h2v2c5 2 7 6 7 11h-7v2h9c-1 4-3 6-5 6H7c-2 0-4-2-5-6h9v-2H4c0-5 2-9 7-11z'),
+  ],
+  // a whirl
+  maelstrom: [
+    'Maelstrom',
+    lines('M12 12c2-1 3 2 0 3-4 1-6-4-2-7 6-3 11 3 8 9-4 6-15 4-16-4C2 6 8 2 14 3'),
+  ],
+  // a book
+  ledger: [
+    'Ledger',
+    shape('M4 2h15v16H6.500a1.500 1.500 0 000 2H19v2H6a3 3 0 01-3-3V3zM7 6v2h8V6zM7 10v2h8v-2z'),
+  ],
+  // a bottle
+  bottle: ['Bottle', shape('M9 1h6v3h-1v4c3 1 4 3 4 6v9H6v-9c0-3 1-5 4-6V4H9zM9 14v5h6v-5z')],
+};
+
 /** Name, colours and icon of each special card, the way SUITS has them for numbered cards. */
 const SPECIALS: Record<
-  SpecialKind,
+  Exclude<SpecialKind, CursedCard>,
   { name: string; fill: string; ink: string; icon: ReactElement }
 > = {
   escape: {
@@ -182,7 +251,12 @@ export interface CardFace {
 export function faceOf(
   kind: Extract<CardKind, { kind: 'number' }> | { kind: SpecialKind },
 ): CardFace {
-  if (kind.kind !== 'number') return SPECIALS[kind.kind];
+  if (kind.kind !== 'number') {
+    const { kind: special } = kind;
+    if (!isCursed(special)) return SPECIALS[special];
+    const [name, icon] = CURSED[special];
+    return { name, icon, fill: '#17555a', ink: '#c9ffe9' };
+  }
   const { fill, ink, path } = SUITS[kind.suit];
   const icon = <path d={path} fill="currentColor" fillRule="evenodd" />;
   return { fill, ink, icon, value: kind.value };

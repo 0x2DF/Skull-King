@@ -1,5 +1,5 @@
 import { motion } from 'framer-motion';
-import { cardKind, type CardId } from '@skull-king/engine';
+import { cardKind, isCursed, type CardId } from '@skull-king/engine';
 import { useLongPress } from '../longPress.ts';
 import { CardBadge } from './CardBadge.tsx';
 import { CardTag } from './CardTag.tsx';
@@ -8,6 +8,8 @@ import { artId, artUrl, cardLabel, CARD_BACK } from '../cards.ts';
 interface Props {
   card?: CardId;
   as?: 'pirate' | 'escape';
+  /** A ribbon with news about the card, such as the suit it named. */
+  note?: string | undefined;
   faceDown?: boolean;
   dimmed?: boolean;
   highlight?: boolean;
@@ -26,6 +28,7 @@ interface Props {
 export function CardView({
   card,
   as,
+  note,
   faceDown,
   dimmed,
   highlight,
@@ -38,13 +41,15 @@ export function CardView({
 }: Props) {
   const holding = useLongPress(onClick && onInfo);
   const src = artUrl(faceDown || card === undefined ? CARD_BACK : artId(card));
-  const label = faceDown || card === undefined ? 'Face-down card' : cardLabel(card, as);
+  const name = faceDown || card === undefined ? 'Face-down card' : cardLabel(card, as);
+  const label = note ? `${name}, ${note}` : name;
   const cls = ['card', small && 'small', dimmed && 'dimmed', highlight && 'highlight']
     .filter(Boolean)
     .join(' ');
   const kind = faceDown || card === undefined ? null : cardKind(card);
   // Which colour the card glows when it is winning: see `data-glow` in styles.css.
-  const glow = kind?.kind === 'number' ? kind.suit : kind?.kind;
+  const glow =
+    kind?.kind === 'number' ? kind.suit : kind && isCursed(kind.kind) ? 'cursed' : kind?.kind;
   const img = (
     <>
       <img src={src} alt="" draggable={false} />
@@ -53,6 +58,11 @@ export function CardView({
       {kind?.kind === 'tigress' && as && (
         <span className={`ribbon ${as}`} aria-hidden="true">
           <span>{as}</span>
+        </span>
+      )}
+      {note && (
+        <span className="ribbon note" aria-hidden="true">
+          <span>{note}</span>
         </span>
       )}
     </>

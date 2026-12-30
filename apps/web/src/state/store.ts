@@ -5,6 +5,7 @@ import type {
   ClientPayload,
   RoomView,
   ServerMessage,
+  WireEvent,
 } from '@skull-king/protocol';
 import {
   GameSocket,
@@ -12,9 +13,10 @@ import {
   type SocketHandlers,
   type Transport,
 } from '../net/socket.ts';
+import { cardLabel } from '../cards.ts';
 import { cueFor, playCue } from '../sound.ts';
 import { applyEvent } from './events.ts';
-import { describeEvent, type LogEntry } from './log.ts';
+import { describeAll, type LogEntry } from './log.ts';
 
 /** How long a chat message shows over the table. */
 export const NOTICE_MS = 4000;
@@ -77,6 +79,19 @@ interface State {
 
 /** Once out of a room its code leaves the address, or the title would take it for an invitation. */
 const forgetRoom = () => globalThis.history?.replaceState(null, '', location.pathname);
+
+/** What a Cursed Seas card just did to your own hand or bid, which is easy to miss otherwise. */
+function changeOf(view: RoomView, e: WireEvent): string | null {
+  const g = view.game;
+  if (!g || g.viewer === 'spectator') return null;
+  if (e.e === 'ownSwap') return `You gave ${cardLabel(e.gave)} and got ${cardLabel(e.got)}`;
+  if (e.e === 'handReceived') {
+    const n = g.seats.length;
+    return `The Maelstrom: you now hold the hand of ${g.seats[(g.viewer + n - 1) % n]?.name}`;
+  }
+  if (e.e === 'bidsPassed') return `Davy Jones’ Ledger: your bid is now ${e.bids[g.viewer]}`;
+  return null;
+}
 
 let nextId = 1;
 let socket: Transport | null = null;
@@ -180,7 +195,8 @@ export const useStore = create<State>((set, get) => ({
         }
         const e = msg.payload;
         const next = applyEvent(view, e);
-        const entry = describeEvent(next, e);
+        const entries = describeAll(next, e);
+        const change = changeOf(next, e);
         const cue = cueFor(next, e);
         const { notify } = get();
         if (cue && (cue !== 'chat' || notify)) playCue(cue);
@@ -200,8 +216,8 @@ export const useStore = create<State>((set, get) => ({
           log:
             e.e === 'gameStarted'
               ? []
-              : entry
-                ? [...s.log, { id: nextId++, ...entry }].slice(-1000)
+              : entries.length
+                ? [...s.log, ...entries.map((x) => ({ id: nextId++, ...x }))].slice(-1000)
                 : s.log,
           chat: e.e === 'chat' ? [...s.chat, e].slice(-200) : s.chat,
           unread: heard && !fromBot ? s.unread + 1 : s.unread,
@@ -209,7 +225,9 @@ export const useStore = create<State>((set, get) => ({
           toasts:
             e.e === 'roomClosed'
               ? [...s.toasts, { id: nextId++, text: 'The room was closed' }]
-              : s.toasts,
+              : change
+                ? [...s.toasts, { id: nextId++, text: change }]
+                : s.toasts,
         }));
         return;
       }

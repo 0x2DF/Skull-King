@@ -7,6 +7,7 @@ export function cueFor(view: RoomView, e: WireEvent): Cue | null {
   const seat = view.you.seat;
   switch (e.e) {
     case 'cardPlayed':
+    case 'cardHidden':
       return 'card';
     case 'trickWon':
       return e.winner !== null && e.winner === seat ? 'win' : 'trick';
@@ -19,8 +20,8 @@ export function cueFor(view: RoomView, e: WireEvent): Cue | null {
       if (seat === null) return null;
       if (p.t === 'bidding' || p.t === 'cannon') return 'turn';
       if (p.t === 'playing') return p.turn === seat ? 'turn' : null;
-      if (p.t === 'ability' || p.t === 'wager' || p.t === 'bidAdjust')
-        return p.actor === seat ? 'turn' : null;
+      if (p.t === 'swap') return p.actor === seat || p.target === seat ? 'turn' : null;
+      if ('actor' in p) return p.actor === seat ? 'turn' : null;
       return null;
     }
     default:

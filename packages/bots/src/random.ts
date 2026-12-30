@@ -1,4 +1,5 @@
 import { cardKind, type CardId } from '@skull-king/engine';
+import { NAMED_SUITS, targetsFor } from './choices.ts';
 import { asked, handSizeOf, pick, type Bot, type BotMove, type Rng } from './types.ts';
 import type { GameView } from '@skull-king/engine';
 
@@ -42,6 +43,16 @@ export const randomBot: Bot = {
       }
       case 'juanita':
         return { t: 'ability', payload: { ability: 'juanita' } };
+      case 'navigator':
+        return { t: 'choose', payload: { choice: ask, suit: pick(NAMED_SUITS, rng) } };
+      case 'lookout':
+      case 'siren':
+      case 'underTheTable':
+        return { t: 'choose', payload: { choice: ask, target: pick(targetsFor(view, ask), rng) } };
+      case 'look':
+        return { t: 'choose', payload: { choice: 'look' } };
+      case 'swap':
+        return { t: 'choose', payload: { choice: 'swap', card: pick(view.hand, rng) } };
     }
   },
 };

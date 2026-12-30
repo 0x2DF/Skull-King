@@ -1,5 +1,16 @@
-import type { CardId, GameView, Load, PlayedCard, SeatIdx, Trick } from '@skull-king/engine';
-import { knowledge, Memory, sampleHands, type Knowledge } from './knowledge.ts';
+import {
+  cursedCard,
+  HIDDEN_CARD,
+  type CardId,
+  type GameView,
+  type Load,
+  type PlayedCard,
+  type SeatIdx,
+  type Suit,
+  type Trick,
+} from '@skull-king/engine';
+import { NAMED_SUITS, sensibleChoice, swapped, swapPartner, targetsFor } from './choices.ts';
+import { knowledge, Memory, sampleTable, type Knowledge } from './knowledge.ts';
 import { asOptions, played, winChance, type As } from './medium.ts';
 import { myScore, playOut, type Deal, type Rollout } from './rollout.ts';
 import { asked, handSizeOf, seededRng, type Bot, type BotMove, type Rng } from './types.ts';
@@ -60,21 +71,35 @@ function nextLeader(view: GameView, me: SeatIdx): SeatIdx {
   return view.tricks.length === 0 ? (view.dealer + 1) % view.seats.length : me;
 }
 
+const SHUFFLES: readonly CardId[] = [cursedCard('maelstrom'), cursedCard('ledger')];
+
+/** Whether hands or bids have been passed round, so a bid says nothing about its owner's hand. */
+const passedRound = (view: GameView): boolean =>
+  view.tricks.some((t) => t.done && t.plays.some((p) => SHUFFLES.includes(p.card)));
+
 /** Deal the unseen cards to the opponents, and weigh the deal by how well it fits their bids. */
 function sample(view: GameView, k: Knowledge, leader: SeatIdx, rng: Rng): Sample {
   const n = view.seats.length;
   const others = Array.from({ length: n - 1 }, (_, j) => (k.me + 1 + j) % n);
-  const dealt = sampleHands(k, others, view.handCounts, rng);
+  const trick = current(view);
+  const { hands: dealt, plays } = sampleTable(
+    k,
+    others,
+    view.handCounts,
+    trick ? trick.plays : [],
+    rng,
+  );
   const hands = view.seats.map((_, s) => (s === k.me ? view.hand.slice() : (dealt.get(s) ?? [])));
   const done = view.tricks.filter((t) => t.done);
-  const trick = current(view);
   const max = handSizeOf(view);
+  const blind = passedRound(view);
   let weight = 1;
   const bids = view.seats.map((_, s) => {
     if (s === k.me) return view.bids[s] ?? 0;
     const bid = view.bids[s];
-    const playedBy = view.tricks.flatMap((t) =>
-      t.plays.filter((p) => p.seat === s).map((p) => p.card),
+    if (blind && bid !== null && bid !== undefined) return bid;
+    const playedBy = [...done.map((t) => t.plays), plays].flatMap((t) =>
+      t.filter((p) => p.seat === s && p.card !== HIDDEN_CARD).map((p) => p.card),
     );
     const rough = roughTricks([...(hands[s] as CardId[]), ...playedBy]);
     if (bid === null || bid === undefined) return Math.max(0, Math.min(max, Math.round(rough)));
@@ -82,7 +107,7 @@ function sample(view: GameView, k: Knowledge, leader: SeatIdx, rng: Rng): Sample
     return bid;
   });
   return {
-    deal: { me: k.me, hands, tricks: done, leader, plays: trick ? trick.plays.slice() : [] },
+    deal: { me: k.me, hands, tricks: done, leader, plays: plays.slice() },
     weight,
     bids,
   };
@@ -253,10 +278,62 @@ export function createHardBot(options: Partial<HardOptions> = {}): Bot {
         }
         case 'juanita':
           return { t: 'ability', payload: { ability: 'juanita' } };
+        case 'navigator': {
+          const suit = best<Suit>(
+            view,
+            k,
+            leader,
+            NAMED_SUITS,
+            (s, suit, r) => value(playOut(marked(s.deal, { suit }), s.bids, max, null, r)),
+            rng,
+          );
+          return { t: 'choose', payload: { choice: ask, suit } };
+        }
+        case 'siren': {
+          const target = best(
+            view,
+            k,
+            leader,
+            targetsFor(view, ask),
+            (s, target, r) => value(playOut(marked(s.deal, { target }), s.bids, max, null, r)),
+            rng,
+          );
+          return { t: 'choose', payload: { choice: ask, target } };
+        }
+        case 'lookout':
+        case 'underTheTable':
+          return { t: 'choose', payload: sensibleChoice(view, k, ask, rng) };
+        case 'look':
+          return { t: 'choose', payload: { choice: 'look' } };
+        case 'swap': {
+          const other = swapPartner(view) as SeatIdx;
+          const card = best(
+            view,
+            k,
+            leader,
+            view.hand,
+            (s, card, r) => {
+              // Whatever comes back could be any card of theirs.
+              const theirs = s.deal.hands[other] as CardId[];
+              const got = theirs[Math.floor(r() * theirs.length)];
+              const hands = swapped(s.deal.hands, me, other, card, got);
+              return value(playOut({ ...s.deal, hands }, s.bids, max, null, r));
+            },
+            rng,
+          );
+          memory.gave(card, other);
+          return { t: 'choose', payload: { choice: 'swap', card } };
+        }
       }
     },
   };
 }
+
+/** The deal with a choice written on the last card played, the one that asked for it. */
+const marked = (deal: Deal, mark: { suit: Suit } | { target: SeatIdx }): Deal => ({
+  ...deal,
+  plays: deal.plays.map((p, i) => (i === deal.plays.length - 1 ? { ...p, ...mark } : p)),
+});
 
 /**
  * Pairs worth considering for Bendt's discard: among the four weakest and four strongest cards,

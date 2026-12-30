@@ -2,6 +2,7 @@
 // first legal card. Handy for trying the web client alone.
 //   node apps/server/scripts/fill-bots.ts ROOMCODE [count=2] [host=localhost:3000]
 import { WebSocket } from 'ws';
+import { asked, createBot } from '@skull-king/bots';
 import { TRICK_HOLD_MS, type RoomView, type ServerMessage } from '@skull-king/protocol';
 
 const [code, countArg = '2', host = 'localhost:3000'] = process.argv.slice(2);
@@ -26,6 +27,10 @@ async function bot(i: number): Promise<void> {
     } else if (g.phase.t === 'playing' && g.phase.turn === seat && g.legal.length) {
       const card = g.legal[Math.floor(Math.random() * g.legal.length)];
       setTimeout(() => send('play', { card }), delay);
+    } else {
+      // What a Cursed Seas card asks is answered as simply as everything else here.
+      const move = asked(g) && createBot('random').move(g, Math.random);
+      if (move?.t === 'choose') setTimeout(() => send('choose', { payload: move.payload }), delay);
     }
   };
   ws.on('open', () => send('joinRoom', { code, name: `Bot ${i + 1}` }));

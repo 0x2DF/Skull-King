@@ -7,9 +7,12 @@ import {
   type BotKind,
 } from '@skull-king/bots';
 import {
+  buildDeck,
   cardKind,
   checkInvariants,
   createGame,
+  choiceTargets,
+  cursedSeas,
   defaultConfig,
   HAND_SIZE_PRESETS,
   isError,
@@ -19,6 +22,7 @@ import {
   seedToState,
   type Action,
   type CardId,
+  type ChoicePayload,
   type GameConfig,
   type GameState,
   viewFor,
@@ -29,22 +33,27 @@ const arg = (name: string, fallback: number): number => {
   return i >= 0 ? Number(process.argv[i + 1]) : fallback;
 };
 
-/** Every card, every pirate ability and Rascal scoring with the cannon phase. */
-export function fullConfig(players: number, variant: number): GameConfig {
+/**
+ * Every card, every pirate ability and Rascal scoring with the cannon phase; with `cursed`, the
+ * Cursed Seas cards too.
+ */
+export function fullConfig(players: number, variant: number, cursed = false): GameConfig {
   const presets = Object.values(HAND_SIZE_PRESETS);
   const base = defaultConfig(players);
   const handSizes = [...(presets[variant % presets.length] as readonly number[])];
   const rascal = variant % 2 === 0;
-  return {
+  const config: GameConfig = {
     ...base,
     cards: { tigress: true, loot: true, kraken: true, whale: true },
     pirateAbilities: true,
     scoring: rascal ? 'rascal' : 'classic',
     cannon: rascal,
-    // Some tables cannot hold a preset (the deck is 74 cards); fall back to the standard rounds.
-    handSizes:
-      handSizes.every((h) => h * players <= 74) && variant % 3 !== 0 ? handSizes : base.handSizes,
+    cursed: cursedSeas(cursed),
   };
+  // Some tables cannot hold a preset; fall back to the standard rounds.
+  const deck = buildDeck(config).length;
+  const fits = handSizes.every((h) => h * players <= deck);
+  return { ...config, handSizes: fits && variant % 3 !== 0 ? handSizes : base.handSizes };
 }
 
 /** Plays one game with uniformly random legal moves. Returns problems found (empty = fine). */
@@ -148,6 +157,32 @@ export function playRandomGame(
         }
         break;
       }
+      case 'choice': {
+        const seat = phase.actor;
+        const choose = (payload: ChoicePayload) => step({ t: 'choose', seat, payload, now });
+        if (phase.card === 'navigator') {
+          const suit = (['parrot', 'chest', 'map', 'roger'] as const)[pick(4)] as 'parrot';
+          problem = choose({ choice: 'navigator', suit });
+          break;
+        }
+        const counts = state.hands.map((h) => h.length);
+        const targets = choiceTargets(phase.card, seat, counts, state.tricks.at(-1)?.plays ?? []);
+        const target = targets[pick(targets.length)] as number;
+        problem = choose({ choice: phase.card, target });
+        break;
+      }
+      case 'look':
+        problem = step({ t: 'choose', seat: phase.actor, payload: { choice: 'look' }, now });
+        break;
+      case 'swap': {
+        const { picks } = state;
+        const open = [phase.actor, phase.target].filter((s) => picks?.[s] == null);
+        const seat = open[pick(open.length)] as number;
+        const hand = state.hands[seat] as CardId[];
+        const card = hand[pick(hand.length)] as CardId;
+        problem = step({ t: 'choose', seat, payload: { choice: 'swap', card }, now });
+        break;
+      }
       case 'roundEnd':
         problem = step({ t: 'advance', now });
         break;
@@ -211,7 +246,7 @@ function botMatch(games: number): void {
       (_, i) => LADDER[(i + g) % LADDER.length] as BotKind,
     );
     const full = g % 2 === 1;
-    const config = full ? fullConfig(players, g) : { ...defaultConfig(players) };
+    const config = full ? fullConfig(players, g, CURSED) : { ...defaultConfig(players) };
     if (!full && players === 7) continue; // the base deck is too small for seven players
     const { problem, scores } = playBotGame(`match-${g}`, levels, config);
     if (problem) {
@@ -253,7 +288,7 @@ export function duel(
   for (let d = from; d < from + deals; d++) {
     const players = [3, 4, 5, 6, 8][d % 5] as number;
     const full = d % 2 === 1;
-    const config = full ? fullConfig(players, d) : defaultConfig(players);
+    const config = full ? fullConfig(players, d, CURSED) : defaultConfig(players);
     let point = 0;
     let win = 0;
     for (const swap of [0, 1]) {
@@ -295,6 +330,9 @@ export function duel(
   console.log(`  ${(100 * w.m).toFixed(1)} points of win rate (± ${(100 * w.se).toFixed(1)} s.e.)`);
 }
 
+/** Play with the Cursed Seas cards wherever a game uses the full set. */
+const CURSED = process.argv.includes('--cursed');
+
 if (process.argv.includes('--bots')) botMatch(arg('games', 300));
 const duelAt = process.argv.indexOf('--duel');
 if (duelAt >= 0) {
@@ -313,18 +351,20 @@ const games = arg('games', 1000);
 let failed = 0;
 let totalMoves = 0;
 for (let g = 0; g < games; g++) {
-  // Half the games are the base game, half use every card and rule. Seven players need the
-  // full 74-card deck, so they only play the full set.
-  const full = g % 2 === 1;
+  // Half the games are the base game, half use every card and rule (all of them do with
+  // `--cursed`). Seven players need more than the base deck, so they only play the full set.
+  const full = CURSED || g % 2 === 1;
   const sizes = full ? [3, 4, 5, 6, 7, 8] : [3, 4, 5, 6, 8];
-  const players = sizes[(g >> 1) % sizes.length] as number;
-  const config = full ? fullConfig(players, g) : defaultConfig(players);
+  // Moving on by one every full lap pairs each table size with both ways of scoring.
+  const lap = CURSED ? g + Math.floor(g / sizes.length) : g >> 1;
+  const players = sizes[lap % sizes.length] as number;
+  const config = full ? fullConfig(players, g, CURSED) : defaultConfig(players);
   const { problems, moves } = playRandomGame(`sim-${g}`, players, config);
   totalMoves += moves;
   if (problems.length) {
     failed++;
     console.error(
-      `game ${g} (${players} players${full ? ', full set' : ''}): ${problems.join(' | ')}`,
+      `game ${g} (${players} players${CURSED ? ', Cursed Seas' : full ? ', full set' : ''}): ${problems.join(' | ')}`,
     );
   }
 }

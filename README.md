@@ -91,6 +91,26 @@ This is a from-scratch rebuild of the earlier [Angular/Node version](https://git
   </tr>
 </table>
 
+### Cursed Seas
+
+An optional expansion of 13 more cards, all off by default. Each has a switch of its own in the lobby, next to one for the whole set.
+
+| Card                    | Effect                                                                |
+| ----------------------- | --------------------------------------------------------------------- |
+| **The Lookout**         | Secretly see one random card in another player's hand.                |
+| **The Navigator**       | If it leads, name the suit everyone must follow.                      |
+| **Fog Bank**            | Everyone after you plays any card face down, whatever suit was led.   |
+| **The Siren's Song**    | Choose a player who hasn't played yet: they play a random legal card. |
+| **Under the Table**     | Choose a player. You each secretly pick a card, then swap.            |
+| **Powder Keg**          | Destroys the highest number in the trick. The next best card wins.    |
+| **The Nethersea**       | Turns the trick upside down: the weak beat the strong.                |
+| **The Ship's Rat**      | Loses to everything but the Skull King (+40).                         |
+| **The Hydra**           | The trick counts as two.                                              |
+| **Ghost Ship**          | The previous trick goes to this trick's winner.                       |
+| **The Maelstrom**       | After the trick, every hand passes to the left.                       |
+| **Davy Jones' Ledger**  | After the trick, every bid passes to the right.                       |
+| **Message in a Bottle** | Miss your bid by exactly one this round and it costs you nothing.     |
+
 ### The five pirates
 
 Win a trick _with_ the pirate (not just capture it) and its ability triggers immediately, never on the final trick of a round.
@@ -251,7 +271,7 @@ flowchart LR
 - **Pure engine.** No clock, no `Math.random`: time arrives on the action and randomness comes from the seeded state, so a game replays exactly from its seed and action log.
 - **One actor per room.** Sockets, timers and bot moves all queue through one mailbox, so there are no races to reason about.
 - **Seats belong to sessions, not sockets.** Drop your connection and you keep your chair; the server plays it until you are back.
-- **Nothing secret leaves the server.** Views are redacted per seat. The seed and RNG state never reach any client, and private events (Bendt's draw, Juanita's look) go to one seat only.
+- **Nothing secret leaves the server.** Views are redacted per seat. The seed and RNG state never reach any client, and private events (Bendt's draw, Juanita's look, a card played face down) go to one seat only.
 
 ### Testing
 
@@ -259,6 +279,7 @@ flowchart LR
 pnpm test                  # unit, property-based and integration tests
 pnpm test:coverage         # the engine must stay at 95% line coverage
 pnpm sim -- --games 1000   # random games, every card and rule, checks invariants
+pnpm sim -- --games 1000 --cursed   # the same with the Cursed Seas cards in every game
 pnpm sim -- --bots         # bot levels against each other; prints mean scores
 pnpm sim -- --duel hard,medium --deals 100   # two bots on duplicate deals; paired score and win-rate gaps
 pnpm typecheck && pnpm lint

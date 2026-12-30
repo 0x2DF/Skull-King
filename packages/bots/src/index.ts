@@ -7,7 +7,15 @@ import { createVeryHardBot } from './very-hard/bot.ts';
 
 export * from './types.ts';
 export { trashTalk, type Taunt } from './chatter.ts';
-export { knowledge, knownVoids, Memory, sampleHands, type Knowledge } from './knowledge.ts';
+export {
+  knowledge,
+  knownVoids,
+  Memory,
+  sampleHands,
+  sampleTable,
+  type Knowledge,
+} from './knowledge.ts';
+export { sensibleChoice } from './choices.ts';
 export { randomBot } from './random.ts';
 export { createEasyBot, EASY_BID_SLIP, EASY_PLAY_SLIP } from './easy.ts';
 export { createMediumBot, MEDIUM_SAMPLES, winChance } from './medium.ts';

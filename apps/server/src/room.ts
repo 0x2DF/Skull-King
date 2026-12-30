@@ -9,6 +9,7 @@ import {
 } from '@skull-king/bots';
 import {
   createGame,
+  cursedSeas,
   defaultHandSizes,
   isError,
   ranks,
@@ -130,6 +131,7 @@ const NOOP: WireEvent = { e: 'noop' };
 export const defaultRoomConfig = (): RoomConfig => ({
   scoring: 'classic',
   cards: { tigress: true, loot: true, kraken: true, whale: true },
+  cursed: cursedSeas(false),
   pirateAbilities: true,
   cannon: false,
   botChatter: false,
@@ -505,6 +507,13 @@ export class Room {
           fail,
         );
         break;
+      case 'choose':
+        await this.act(
+          rec,
+          { t: 'choose', seat: rec.seat as number, payload: msg.payload.payload, now: 0 },
+          fail,
+        );
+        break;
       case 'createRoom':
       case 'joinRoom':
       case 'ping':
@@ -596,17 +605,20 @@ export class Room {
     const at = action.now;
     // The turn clock a finished trick starts only runs once the table is clear. Shifting the
     // action's own time keeps a replay of the log identical.
-    if (completesTrick(game, action))
+    // A trick can end with a choice or with a card the Siren picked, not only with the last play,
+    // so the engine says whether it did.
+    let r: ReduceResult = reduce(game, action);
+    if (!('error' in r) && this.deps.limits.trickHoldMs > 0 && endsTrick(r.events)) {
       action = { ...action, now: at + this.deps.limits.trickHoldMs };
-    const r: ReduceResult = reduce(game, action);
+      r = reduce(game, action);
+    }
     if ('error' in r) {
       this.deps.metrics.inc('actionsRejected');
       this.log.debug({ seq: this.seq, action: action.t, code: r.error.code }, 'action rejected');
       return r.error;
     }
     this.game = r.state;
-    if (r.events.some((e) => e.e === 'trickWon'))
-      this.holdUntil = this.deps.now() + this.deps.limits.trickHoldMs;
+    if (endsTrick(r.events)) this.holdUntil = this.deps.now() + this.deps.limits.trickHoldMs;
     else if (action.t === 'start' || action.t === 'advance') this.holdUntil = 0;
     this.actionSeq++;
     if (this.deps.archive) this.actionLog.push(action);
@@ -701,7 +713,11 @@ export class Room {
       case 'ability':
       case 'wager':
       case 'bidAdjust':
+      case 'choice':
+      case 'look':
         return [p.actor];
+      case 'swap':
+        return [p.actor, p.target].filter((seat) => g.picks?.[seat] == null);
       case 'cannon':
         return g.seats.map((_, i) => i);
       default:
@@ -820,10 +836,12 @@ export class Room {
 
   /**
    * A deadline passed: move for every seat the game is waiting on, using the Medium bot.
-   * If that makes no progress, the engine's own fallback (bid 0, lowest card) takes over.
+   * If that makes no progress, the engine's own fallback (bid 0, lowest card) takes over. The
+   * choices of the Cursed Seas cards are left to it from the start: they are made at random.
    */
   private async autoPlay(turnId: number): Promise<RuleError | null> {
-    for (const seat of this.pendingSeats()) {
+    const atRandom = ['choice', 'look', 'swap'].includes(this.game?.phase.t ?? '');
+    for (const seat of atRandom ? [] : this.pendingSeats()) {
       const game = this.game;
       if (!game || game.turnId !== turnId) break;
       if (!this.pendingSeats().includes(seat)) continue;
@@ -989,11 +1007,8 @@ export class Room {
   }
 }
 
-/** Whether this action puts the last card on the current trick. */
-function completesTrick(game: GameState, action: Action): boolean {
-  if (game.phase.t !== 'playing' || (action.t !== 'play' && action.t !== 'timeout')) return false;
-  return game.tricks[game.tricks.length - 1]?.plays.length === game.seats.length - 1;
-}
+/** Whether these events finish a trick, which then stays on the table for a moment. */
+const endsTrick = (events: readonly GameEvent[]): boolean => events.some((e) => e.e === 'trickWon');
 
 /** Engine event → wire event plus the source event (hands are rewritten per recipient). */
 function wire(e: GameEvent): [WireEvent, EmitOptions, GameEvent] {

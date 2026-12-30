@@ -1,11 +1,7 @@
-import type { GameView } from '@skull-king/engine';
+import { tricksWonBy, type GameView } from '@skull-king/engine';
 
 /** Tricks a seat has won so far this round. */
-export const tricksWon = (g: GameView, seat: number): number => {
-  let n = 0;
-  for (const t of g.tricks) if (t.done && t.winner === seat) n++;
-  return n;
-};
+export const tricksWon = (g: GameView, seat: number): number => tricksWonBy(g.tricks, seat);
 
 export const cardsDealt = (g: GameView): number => g.config.handSizes[g.round] ?? 0;
 

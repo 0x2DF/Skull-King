@@ -1,4 +1,4 @@
-import { cardKind, type CardId } from '@skull-king/engine';
+import { cardKind, type CardId, type CursedCard } from '@skull-king/engine';
 
 /**
  * The only place that maps our CardIds to the card art. Files in /cards are named by the
@@ -31,13 +31,37 @@ export function artId(card: CardId): number {
       return 73;
     case 'whale':
       return 74;
+    default:
+      return card; // the Cursed Seas art goes by our own ids, 75 to 87
   }
 }
 
 export const artUrl = (art: number): string => `/cards/${art}.webp`;
 
-const SUIT_NAME = { parrot: 'Parrot', chest: 'Chest', map: 'Map', roger: 'Jolly Roger' } as const;
+export const SUIT_NAME = {
+  parrot: 'Parrot',
+  chest: 'Chest',
+  map: 'Map',
+  roger: 'Jolly Roger',
+} as const;
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+
+/** The Cursed Seas cards by name. */
+export const CURSED_NAMES: Record<CursedCard, string> = {
+  lookout: 'The Lookout',
+  navigator: 'The Navigator',
+  fogBank: 'Fog Bank',
+  siren: 'The Siren’s Song',
+  underTheTable: 'Under the Table',
+  powderKeg: 'Powder Keg',
+  nethersea: 'The Nethersea',
+  shipsRat: 'The Ship’s Rat',
+  hydra: 'The Hydra',
+  ghostShip: 'Ghost Ship',
+  maelstrom: 'The Maelstrom',
+  ledger: 'Davy Jones’ Ledger',
+  bottle: 'Message in a Bottle',
+};
 
 /** Accessible name for a card. */
 export function cardLabel(card: CardId, as?: 'pirate' | 'escape'): string {
@@ -61,5 +85,7 @@ export function cardLabel(card: CardId, as?: 'pirate' | 'escape'): string {
       return 'Kraken';
     case 'whale':
       return 'White Whale';
+    default:
+      return CURSED_NAMES[k.kind];
   }
 }

@@ -1,5 +1,5 @@
 import { buildDeck } from './cards.ts';
-import type { GameConfig, RuleError } from './types.ts';
+import { CURSED_CARDS, type CursedCard, type GameConfig, type RuleError } from './types.ts';
 
 export const MIN_PLAYERS = 3;
 export const MAX_PLAYERS = 8;
@@ -25,11 +25,16 @@ export const HAND_SIZE_PRESETS = {
 
 export type HandSizePreset = keyof typeof HAND_SIZE_PRESETS;
 
+/** Every Cursed Seas card switched on, or off. */
+export const cursedSeas = (on: boolean): Record<CursedCard, boolean> =>
+  Object.fromEntries(CURSED_CARDS.map((kind) => [kind, on])) as Record<CursedCard, boolean>;
+
 export function defaultConfig(players = 4): GameConfig {
   return {
     handSizes: defaultHandSizes(players),
     scoring: 'classic',
     cards: { tigress: false, loot: false, kraken: false, whale: false },
+    cursed: cursedSeas(false),
     pirateAbilities: false,
     cannon: false,
     timeouts: { bidMs: 30_000, playMs: 20_000, abilityMs: 20_000 },

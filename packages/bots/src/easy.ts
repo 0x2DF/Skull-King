@@ -30,6 +30,13 @@ export function createEasyBot(): Bot {
           return { t: 'bid', n: Math.max(0, Math.min(handSizeOf(view), n)) };
         }
         case 'play':
+        // As careless with what a card asks as with the card itself.
+        case 'navigator':
+        case 'lookout':
+        case 'siren':
+        case 'underTheTable':
+        case 'look':
+        case 'swap':
           return (rng() < EASY_PLAY_SLIP ? randomBot : mediumBot).move(view, rng);
         case 'cannon':
           return { t: 'cannon', load: 'grapeshot' };
