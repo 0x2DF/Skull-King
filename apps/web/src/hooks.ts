@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import type { Trick } from '@skull-king/engine';
+import type { GameView, Trick } from '@skull-king/engine';
 import { TRICK_HOLD_MS } from '@skull-king/protocol';
 import { serverNow } from './state/store.ts';
 
@@ -51,6 +51,32 @@ export function useTrickDisplay(
 
   if (held) return { trick: held.trick, held: true };
   return { trick: last && !last.done ? last : null, held: false };
+}
+
+/** How long the scores of a finished round stay up unless they are clicked away. */
+export const SCOREBOARD_MS = 15_000;
+
+/**
+ * Whether to show the last finished round's scores, and a way to close them. They outlast the
+ * server's pause between rounds: the next round starts underneath, and nobody waits for anyone.
+ */
+export function useRoundScores(
+  g: GameView | null | undefined,
+  { held, paused }: { held: boolean; paused: boolean },
+): [boolean, () => void] {
+  const finished = g?.history.length ?? 0;
+  // Joining or reloading mid-round, scores from before are old news.
+  const [seen, setSeen] = useState(() => (g?.phase.t === 'roundEnd' ? finished - 1 : finished));
+  // The round's last trick is shown first. Tricks held in the round after don't hide the scores.
+  const settling = held && g?.round === g?.history.at(-1)?.round;
+  const show = finished > 0 && finished !== seen && !settling && !paused;
+  const close = useCallback(() => setSeen(finished), [finished]);
+  useEffect(() => {
+    if (!show) return;
+    const id = setTimeout(close, SCOREBOARD_MS);
+    return () => clearTimeout(id);
+  }, [show, close]);
+  return [show, close];
 }
 
 const replayFromHash = (): string | null => /^#replay=([\w-]+)$/.exec(location.hash)?.[1] ?? null;
