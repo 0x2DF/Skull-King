@@ -8,6 +8,8 @@ import {
   type RoomConfig,
 } from '@skull-king/protocol';
 import { artUrl } from '../cards.ts';
+import { useMediaQuery } from '../hooks.ts';
+import { LOBBY_NARROW } from '../layout.ts';
 import { useInviteLink } from '../net/lan.ts';
 import { Icon } from './Icon.tsx';
 import { MuteButton } from './Mute.tsx';
@@ -378,11 +380,48 @@ function presetOf(handSizes: number[] | undefined): HandSizePreset | 'standard' 
   return hit ?? 'standard';
 }
 
+const CHAT_KEY = 'sk:lobby-chat';
+
+/** The chat under a header that folds it away: shut at first on a phone, and as you left it after. */
+function LobbyChat() {
+  const chat = useStore((s) => s.chat);
+  const unread = useStore((s) => s.unread);
+  const phone = useMediaQuery(LOBBY_NARROW);
+  const [choice, setChoice] = useState(() => globalThis.localStorage?.getItem(CHAT_KEY) ?? null);
+  const open = choice ? choice === 'open' : !phone;
+  const last = chat.at(-1);
+  const toggle = () => {
+    const next = open ? 'folded' : 'open';
+    globalThis.localStorage?.setItem(CHAT_KEY, next);
+    setChoice(next);
+  };
+  return (
+    <div className="lobby-chat">
+      <button
+        type="button"
+        className="chat-fold"
+        aria-expanded={open}
+        aria-label={!open && unread ? `Chat, ${unread} unread` : 'Chat'}
+        onClick={toggle}
+      >
+        <strong>Chat</strong>
+        <span className="chat-last">{!open && last && `${last.name}: ${last.text}`}</span>
+        {!open && unread > 0 && <span className="unread">{unread > 99 ? '99+' : unread}</span>}
+        <span className="chat-arrow" aria-hidden="true">
+          {open ? '▴' : '▾'}
+        </span>
+      </button>
+      {open && <Chat />}
+    </div>
+  );
+}
+
 export function Lobby() {
   const view = useStore((s) => s.view);
   const send = useStore((s) => s.send);
   const leave = useStore((s) => s.leave);
   const solo = useStore((s) => s.solo);
+  const phone = useMediaQuery(LOBBY_NARROW);
   const [picking, setPicking] = useState(false);
   if (!view) return null;
   const host = view.hostId === view.you.id;
@@ -393,6 +432,22 @@ export function Lobby() {
   const rounds = presetOf(view.config.handSizes);
   const waitingOn = view.members.filter((m) => m.id !== view.you.id && !m.ready);
   const canStart = host && view.members.length >= 3 && waitingOn.length === 0;
+
+  const start = (
+    <div className="start">
+      <button
+        className="btn primary start-btn"
+        disabled={!canStart}
+        onClick={() => send('start', {})}
+      >
+        {host ? 'Start game' : 'Waiting for the host…'}
+      </button>
+      {host && view.members.length < 3 && <p className="muted">At least 3 players are needed.</p>}
+      {host && view.members.length >= 3 && waitingOn.length > 0 && (
+        <p className="muted">Waiting for {waitingOn.map((m) => m.name).join(', ')} to be ready.</p>
+      )}
+    </div>
+  );
 
   return (
     <main className="lobby">
@@ -411,6 +466,8 @@ export function Lobby() {
           <SoundToggle />
         </span>
       </div>
+      {/* On a phone the host should not have to scroll past the crew and the chat to start. */}
+      {phone && start}
       <div className="lobby-grid">
         <section className="crew">
           <div className="crew-head">
@@ -508,25 +565,11 @@ export function Lobby() {
               </li>
             ))}
           </ul>
-          <Chat />
+          <LobbyChat />
         </section>
         <section>
           {!host && <p className="muted">Only the host can change the settings.</p>}
-          <button
-            className="btn primary start-btn"
-            disabled={!canStart}
-            onClick={() => send('start', {})}
-          >
-            {host ? 'Start game' : 'Waiting for the host…'}
-          </button>
-          {host && view.members.length < 3 && (
-            <p className="muted">At least 3 players are needed.</p>
-          )}
-          {host && view.members.length >= 3 && waitingOn.length > 0 && (
-            <p className="muted">
-              Waiting for {waitingOn.map((m) => m.name).join(', ')} to be ready.
-            </p>
-          )}
+          {!phone && start}
           <div className="settings">
             <Group title="Settings" note={`${secs(t.bidMs)} bid, ${secs(t.playMs)} turn`}>
               <Timeout

@@ -40,6 +40,8 @@ interface State {
   desynced: boolean;
   log: LogLine[];
   chat: ChatLine[];
+  /** Chat lines from others that have not been on screen yet. */
+  unread: number;
   toasts: Toast[];
   /** serverTime - clientTime, from pings. */
   skew: number;
@@ -53,6 +55,8 @@ interface State {
   leave(): void;
   /** Single player only. */
   setPaused(on: boolean): void;
+  /** The chat is on screen: nothing in it is unread any more. */
+  readChat(): void;
   dismissToast(id: number): void;
   handle(msg: ServerMessage): void;
 }
@@ -72,6 +76,7 @@ export const useStore = create<State>((set, get) => ({
   desynced: false,
   log: [],
   chat: [],
+  unread: 0,
   toasts: [],
   skew: 0,
   solo: false,
@@ -120,12 +125,16 @@ export const useStore = create<State>((set, get) => ({
 
   leave() {
     get().send('leaveRoom', {});
-    set({ view: null, seq: 0, log: [], chat: [] });
+    set({ view: null, seq: 0, log: [], chat: [], unread: 0 });
     forgetRoom();
   },
 
   setPaused(on) {
     socket?.setPaused?.(on);
+  },
+
+  readChat() {
+    set({ unread: 0 });
   },
 
   dismissToast(id) {
@@ -137,7 +146,7 @@ export const useStore = create<State>((set, get) => ({
       case 'snapshot':
         if (!msg.payload.view && get().view) forgetRoom();
         set({ view: msg.payload.view, seq: msg.seq ?? 0, desynced: false });
-        if (!msg.payload.view) set({ log: [], chat: [] });
+        if (!msg.payload.view) set({ log: [], chat: [], unread: 0 });
         return;
       case 'event': {
         const { view, seq, desynced } = get();
@@ -165,6 +174,7 @@ export const useStore = create<State>((set, get) => ({
                 ? [...s.log, { id: nextId++, ...entry }].slice(-1000)
                 : s.log,
           chat: e.e === 'chat' ? [...s.chat, e].slice(-200) : s.chat,
+          unread: e.e === 'chat' && e.from !== view.you.id ? s.unread + 1 : s.unread,
           toasts:
             e.e === 'roomClosed'
               ? [...s.toasts, { id: nextId++, text: 'The room was closed' }]
