@@ -2070,25 +2070,61 @@ table.scores tr.miss td:nth-child(7) {
   text-overflow: ellipsis;
 }
 
-/* ---- The card winning the trick glows a cool red. ---- */
+/* ---- The card winning the trick glows in the colour of its art. ---- */
 .trick-card.leading {
   z-index: 1;
 }
 .trick-card:not(.leading) .card img {
   filter: brightness(0.85);
 }
+.trick .card {
+  --glow: var(--gold);
+  /* A thin line outside the glow's edge, for colours the dark table would swallow. */
+  --rim: transparent;
+}
+.trick .card[data-glow='parrot'] {
+  --glow: #1fc75f;
+}
+.trick .card[data-glow='chest'] {
+  --glow: #ffe53b;
+}
+.trick .card[data-glow='map'] {
+  --glow: #a855f7;
+}
+.trick .card:is([data-glow='roger'], [data-glow='skullKing']) {
+  --glow: #000;
+  --rim: var(--gold);
+}
+.trick .card:is([data-glow='pirate'], [data-glow='tigress']) {
+  --glow: #ff2d3d;
+}
+.trick .card[data-glow='mermaid'] {
+  --glow: #25e0d0;
+}
+.trick .card[data-glow='loot'] {
+  --glow: #f5a800;
+}
+.trick .card[data-glow='kraken'] {
+  --glow: #a30d1c;
+}
+.trick .card[data-glow='whale'] {
+  --glow: #fff;
+}
+.trick .card[data-glow='escape'] {
+  --glow: #3d8bff;
+}
 .trick .card.highlight img {
-  outline: 3px solid #ff2d55;
+  outline: 3px solid var(--glow);
   box-shadow:
-    0 0 26px #ff2d55,
-    0 0 60px rgba(40, 90, 255, 0.35);
+    0 0 0 5px var(--rim),
+    0 0 26px 3px var(--glow);
   animation: lead-pulse 1.6s ease-in-out infinite;
 }
 @keyframes lead-pulse {
   50% {
     box-shadow:
-      0 0 40px #ff2d55,
-      0 0 80px rgba(40, 90, 255, 0.5);
+      0 0 0 5px var(--rim),
+      0 0 42px 6px var(--glow);
   }
 }
 @media (prefers-reduced-motion: reduce) {

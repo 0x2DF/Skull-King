@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { readFileSync } from 'node:fs';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { CARDS, defaultConfig, type GameView } from '@skull-king/engine';
@@ -135,6 +136,18 @@ describe('Tigress ribbon', () => {
       cleanup();
     }
     expect(render(<CardView card={tigress} />).container.querySelector('.ribbon')).toBeNull();
+  });
+});
+
+describe('winning card glow', () => {
+  it('has a colour for every card in the deck', () => {
+    const css = readFileSync('apps/web/src/styles.css', 'utf8');
+    for (const id of CARDS.keys()) {
+      const { container } = render(<CardView card={id} highlight />);
+      const glow = container.querySelector('.card.highlight')?.getAttribute('data-glow');
+      expect(css).toContain(`[data-glow='${glow}']`);
+      cleanup();
+    }
   });
 });
 
