@@ -16,6 +16,15 @@ import { cueFor, playCue } from '../sound.ts';
 import { applyEvent } from './events.ts';
 import { describeEvent, type LogEntry } from './log.ts';
 
+/** How long a chat message shows over the table. */
+export const NOTICE_MS = 4000;
+const NOTIFY_KEY = 'sk:chat-notify';
+
+export interface ChatNotice {
+  id: number;
+  line: ChatLine;
+}
+
 export interface ChatLine {
   from: string;
   name: string;
@@ -40,8 +49,12 @@ interface State {
   desynced: boolean;
   log: LogLine[];
   chat: ChatLine[];
-  /** Chat lines from others that have not been on screen yet. */
+  /** Chat lines from other people that have not been on screen yet. Bots talk too much to count. */
   unread: number;
+  /** What was just said, shown over the table for a moment. */
+  notice: ChatNotice | null;
+  /** Whether chat may draw attention to itself. Remembered on this device. */
+  notify: boolean;
   toasts: Toast[];
   /** serverTime - clientTime, from pings. */
   skew: number;
@@ -57,6 +70,7 @@ interface State {
   setPaused(on: boolean): void;
   /** The chat is on screen: nothing in it is unread any more. */
   readChat(): void;
+  setNotify(on: boolean): void;
   dismissToast(id: number): void;
   handle(msg: ServerMessage): void;
 }
@@ -77,6 +91,8 @@ export const useStore = create<State>((set, get) => ({
   log: [],
   chat: [],
   unread: 0,
+  notice: null,
+  notify: globalThis.localStorage?.getItem(NOTIFY_KEY) !== 'off',
   toasts: [],
   skew: 0,
   solo: false,
@@ -125,7 +141,7 @@ export const useStore = create<State>((set, get) => ({
 
   leave() {
     get().send('leaveRoom', {});
-    set({ view: null, seq: 0, log: [], chat: [], unread: 0 });
+    set({ view: null, seq: 0, log: [], chat: [], unread: 0, notice: null });
     forgetRoom();
   },
 
@@ -134,7 +150,12 @@ export const useStore = create<State>((set, get) => ({
   },
 
   readChat() {
-    set({ unread: 0 });
+    set({ unread: 0, notice: null });
+  },
+
+  setNotify(on) {
+    globalThis.localStorage?.setItem(NOTIFY_KEY, on ? 'on' : 'off');
+    set({ notify: on, unread: 0, notice: null });
   },
 
   dismissToast(id) {
@@ -146,7 +167,7 @@ export const useStore = create<State>((set, get) => ({
       case 'snapshot':
         if (!msg.payload.view && get().view) forgetRoom();
         set({ view: msg.payload.view, seq: msg.seq ?? 0, desynced: false });
-        if (!msg.payload.view) set({ log: [], chat: [], unread: 0 });
+        if (!msg.payload.view) set({ log: [], chat: [], unread: 0, notice: null });
         return;
       case 'event': {
         const { view, seq, desynced } = get();
@@ -161,7 +182,16 @@ export const useStore = create<State>((set, get) => ({
         const next = applyEvent(view, e);
         const entry = describeEvent(next, e);
         const cue = cueFor(next, e);
-        if (cue) playCue(cue);
+        const { notify } = get();
+        if (cue && (cue !== 'chat' || notify)) playCue(cue);
+        const heard = notify && e.e === 'chat' && e.from !== view.you.id ? e : null;
+        const fromBot = !!heard && !!view.members.find((m) => m.id === heard.from)?.bot;
+        // The lobby has no table to show it over.
+        const notice = heard && next.status === 'playing' ? { id: nextId++, line: heard } : null;
+        if (notice) {
+          const over = () => set((s) => (s.notice?.id === notice.id ? { notice: null } : s));
+          setTimeout(over, NOTICE_MS);
+        }
         if (e.e === 'roomClosed') forgetRoom();
         set((s) => ({
           view: e.e === 'roomClosed' ? null : next,
@@ -174,7 +204,8 @@ export const useStore = create<State>((set, get) => ({
                 ? [...s.log, { id: nextId++, ...entry }].slice(-1000)
                 : s.log,
           chat: e.e === 'chat' ? [...s.chat, e].slice(-200) : s.chat,
-          unread: e.e === 'chat' && e.from !== view.you.id ? s.unread + 1 : s.unread,
+          unread: heard && !fromBot ? s.unread + 1 : s.unread,
+          notice: notice ?? s.notice,
           toasts:
             e.e === 'roomClosed'
               ? [...s.toasts, { id: nextId++, text: 'The room was closed' }]

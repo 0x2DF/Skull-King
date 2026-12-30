@@ -730,8 +730,7 @@ input[type='range'] {
   border-radius: 10px;
 }
 .lobby .chat {
-  grid-template-rows: minmax(0, 1fr) auto;
-  height: 220px;
+  height: 256px;
   border-top: 1px solid var(--line);
 }
 .chat-fold {
@@ -768,6 +767,15 @@ input[type='range'] {
     700 0.8rem/22px system-ui,
     sans-serif;
   text-align: center;
+}
+/* No taller than the tab's own text, so a message never moves the table. */
+.tabs .unread {
+  display: inline-block;
+  min-width: 18px;
+  margin: -2px 0 -2px 6px;
+  padding: 0 5px;
+  font-size: 0.72rem;
+  line-height: 18px;
 }
 .chat-arrow {
   color: var(--gold);
@@ -1348,6 +1356,133 @@ body:has(.table-screen) {
     0 0 0 3px rgba(255, 197, 49, 0.35),
     0 0 22px var(--gold);
 }
+/* What a player just said. The room for each seat's bubble is worked out in `bubbleSpot`. */
+.seat:has(.bubble) {
+  z-index: 3;
+}
+.bubble,
+.said-line {
+  padding: 5px 10px;
+  color: var(--parchment-ink);
+  background: var(--parchment);
+  border: 1px solid #8a5a2c;
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.55);
+  font-size: 0.82rem;
+  line-height: 1.25;
+  text-align: left;
+  animation: said 0.2s ease-out;
+}
+@keyframes said {
+  from {
+    opacity: 0;
+  }
+}
+.bubble {
+  --tail: 50%;
+  position: absolute;
+  width: max-content;
+  max-width: 230px;
+  border-radius: 12px;
+}
+.bubble > span {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+.bubble::before {
+  content: '';
+  position: absolute;
+  left: var(--tail);
+  width: 10px;
+  height: 10px;
+  margin: -5px;
+  background: inherit;
+  border: inherit;
+  border-right: 0;
+  border-bottom: 0;
+}
+.bubble.up {
+  bottom: calc(100% + 28px); /* clear of the face, which stands out of the box */
+}
+.bubble.up::before {
+  top: 100%;
+  rotate: 225deg;
+}
+.bubble.down {
+  top: calc(100% + 8px);
+}
+.bubble.down::before {
+  top: 0;
+  rotate: 45deg;
+}
+.bubble.left {
+  left: 0;
+  --tail: 24px;
+}
+.bubble.right {
+  right: 0;
+  --tail: calc(100% - 24px);
+}
+.bubble.mid {
+  left: 50%;
+  translate: -50% 0;
+}
+.bubble.inner-left {
+  left: 50%;
+  --tail: 18px;
+}
+.bubble.inner-right {
+  right: 50%;
+  --tail: calc(100% - 18px);
+}
+.bubble.beside {
+  top: 50%;
+  translate: 0 -50%;
+}
+.bubble.beside.left {
+  left: calc(100% + 10px);
+  --tail: 0%;
+}
+.bubble.beside.right {
+  right: calc(100% + 10px);
+  --tail: 100%;
+}
+.bubble.beside::before {
+  top: 50%;
+  rotate: -45deg;
+}
+.bubble.beside.right::before {
+  rotate: 135deg;
+}
+.said-line {
+  position: absolute;
+  z-index: 3;
+  left: 8px;
+  right: 8px;
+  bottom: 8px;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  height: 36px;
+  max-width: 460px;
+  margin-inline: auto;
+  padding: 0 12px 0 5px;
+  border-radius: 18px;
+}
+.said-line .portrait {
+  width: 26px;
+  height: 26px;
+  border-width: 1px;
+}
+.said-line > span:last-child {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
 /* Time is about to run out: red on and off, or steady red where motion is reduced. */
 .seat.hurry {
   --alarm: #ff3b30;
@@ -1369,6 +1504,8 @@ body:has(.table-screen) {
   }
 }
 @media (prefers-reduced-motion: reduce) {
+  .bubble,
+  .said-line,
   .seat.hurry {
     animation: none;
   }
@@ -2124,9 +2261,52 @@ button.card.dimmed {
   width: 14px;
   height: 14px;
 }
+.chat .notify {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 12px;
+  border-bottom: 1px dashed currentcolor;
+  color: var(--parchment-ink);
+  font-size: 0.85rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.lobby .chat .notify {
+  color: var(--muted);
+  border-bottom: 1px solid var(--line);
+}
+.notify-track {
+  position: relative;
+  width: 38px;
+  height: 22px;
+  border-radius: 11px;
+  background: #a08a63;
+}
+.notify-track::after {
+  content: '';
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #fff;
+  transition: translate 0.15s ease;
+}
+.notify input:checked ~ .notify-track {
+  background: #1f7a44;
+}
+.notify input:checked ~ .notify-track::after {
+  translate: 16px 0;
+}
+.notify:has(input:focus-visible) {
+  outline: 2px solid var(--gold-lo);
+  outline-offset: -2px;
+}
 .chat {
   display: grid;
-  grid-template-rows: minmax(0, 1fr) auto;
+  grid-template-rows: auto minmax(0, 1fr) auto;
   grid-template-columns: minmax(0, 1fr);
   min-height: 120px;
 }

@@ -9,8 +9,10 @@ import {
 } from 'react';
 import { resolveTrick, type CardId, type GameView, type Trick } from '@skull-king/engine';
 import {
+  BUBBLES,
   NARROW,
   TRICK_GAP as gap,
+  bubbleSpot,
   flyFrom,
   flyFromTop,
   seatColumns,
@@ -28,7 +30,7 @@ import {
   useServerNow,
   useTrickDisplay,
 } from '../hooks.ts';
-import { useStore } from '../state/store.ts';
+import { useStore, type ChatNotice } from '../state/store.ts';
 import { CardIconsToggle, cardIconsOn } from './CardIconsToggle.tsx';
 import { CardView } from './CardView.tsx';
 import { AbilityPanel } from './Ability.tsx';
@@ -39,7 +41,7 @@ import { Portrait } from './Portrait.tsx';
 import { RoundSummary } from './RoundSummary.tsx';
 import { CardRule } from './Rules.tsx';
 import { Scoreboard } from './Scoreboard.tsx';
-import { SidePanel } from './SidePanel.tsx';
+import { SidePanel, type Panel } from './SidePanel.tsx';
 import { SoundToggle } from './SoundToggle.tsx';
 
 /** The seat that leads the round's first trick: the one to the dealer's left. */
@@ -63,14 +65,18 @@ interface SeatProps {
   rel: number;
   /** Whether this seat opens the trick on the table. */
   leads: boolean;
+  /** What this player just said, if there is room to show it here. */
+  says: ChatNotice | null;
+  onChat: () => void;
 }
 
-function SeatBadge({ g, seat, rel, leads }: SeatProps) {
+function SeatBadge({ g, seat, rel, leads, says, onChat }: SeatProps) {
   const members = useStore((s) => s.view?.members);
   const paused = useStore((s) => s.view?.paused);
   const now = useServerNow();
   const n = g.seats.length;
   const pos = seatPosition(rel, n);
+  const spot = bubbleSpot(rel, n);
   const me = seat === g.viewer;
   const member = members?.find((m) => m.id === g.seats[seat]?.id);
   const phase = g.phase;
@@ -156,7 +162,37 @@ function SeatBadge({ g, seat, rel, leads }: SeatProps) {
           <div style={{ width: `${frac * 100}%` }} />
         </div>
       )}
+      {says && (
+        <button
+          key={says.id}
+          type="button"
+          className={`bubble ${spot.side} ${spot.align}`}
+          title="Open the chat"
+          onClick={onChat}
+        >
+          <span>{says.line.text}</span>
+        </button>
+      )}
     </div>
+  );
+}
+
+/** What was just said, along the foot of the table where there is no room for bubbles. */
+function SaidLine({ notice, onChat }: { notice: ChatNotice; onChat: () => void }) {
+  const { avatar, name, text } = notice.line;
+  return (
+    <button
+      key={notice.id}
+      type="button"
+      className="said-line"
+      title="Open the chat"
+      onClick={onChat}
+    >
+      <Portrait avatar={avatar} />
+      <span>
+        <strong>{name}:</strong> {text}
+      </span>
+    </button>
   );
 }
 
@@ -404,6 +440,11 @@ export function Table() {
   const { trick, held } = useTrickDisplay(g?.tricks ?? [], g?.round ?? 0);
   const [roundScores, closeRoundScores] = useRoundScores(g, { held, paused: !!view?.paused });
   useHurryCue(g, !!view?.paused);
+  const notice = useStore((s) => s.notice);
+  const roomy = useMediaQuery(BUBBLES);
+  /** On narrow screens the panel starts folded away to leave room for the table. */
+  const [panel, setPanel] = useState<Panel>({ tab: 'log', open: false });
+  const openChat = () => setPanel({ tab: 'chat', open: true });
   const [scoreboard, setScoreboard] = useState(false);
   /** The card whose rule is open. */
   const [ruleCard, setRuleCard] = useState<CardId | null>(null);
@@ -416,6 +457,9 @@ export function Table() {
   const myTurn = !held && g.phase.t === 'playing' && g.phase.turn === g.viewer;
   // Follows the trick being shown, so the flag moves on only when the cards are cleared.
   const lead = (trick ?? g.tricks[g.tricks.length - 1])?.leader ?? starterOf(g);
+  // Someone without a seat, such as a spectator, has nowhere to hang a bubble.
+  const speaker = notice ? g.seats.findIndex((s) => s.id === notice.line.from) : -1;
+  const bubble = roomy && speaker !== -1;
   const status =
     g.phase.t === 'playing' && !held
       ? myTurn
@@ -474,13 +518,19 @@ export function Table() {
                   seat={seat}
                   rel={(seat - me + n) % n}
                   leads={seat === lead}
+                  says={bubble && seat === speaker ? notice : null}
+                  onChat={openChat}
                 />
               ))}
             </div>
             <div className="trick-area">
               <CenterTrick g={g} trick={trick} held={held} onInfo={setRuleCard} />
             </div>
+            {notice && !bubble && <SaidLine notice={notice} onChat={openChat} />}
           </div>
+          <p className="visually-hidden" aria-live="polite">
+            {notice && `${notice.line.name} says: ${notice.line.text}`}
+          </p>
           <div className={`dock ${myTurn ? 'mine' : ''}`}>
             {/* `hold`: on a phone the line keeps its room while empty, so the cards don't resize. */}
             <p
@@ -495,7 +545,7 @@ export function Table() {
             <Hand held={held} onInfo={setRuleCard} />
           </div>
         </section>
-        <SidePanel />
+        <SidePanel panel={panel} onChange={setPanel} />
       </div>
       {roundScores ? (
         <RoundSummary
