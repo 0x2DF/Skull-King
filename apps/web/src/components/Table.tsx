@@ -1,6 +1,6 @@
 import { AnimatePresence } from 'framer-motion';
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
-import { resolveTrick, type GameView, type Trick } from '@skull-king/engine';
+import { resolveTrick, type CardId, type GameView, type Trick } from '@skull-king/engine';
 import { NARROW, flyFrom, flyFromTop, seatColumns, seatPosition, trickGrid } from '../layout.ts';
 import {
   useGameKeys,
@@ -18,6 +18,7 @@ import { Icon } from './Icon.tsx';
 import { Modal } from './Modal.tsx';
 import { Portrait } from './Portrait.tsx';
 import { RoundSummary } from './RoundSummary.tsx';
+import { CardRule } from './Rules.tsx';
 import { Scoreboard } from './Scoreboard.tsx';
 import { SidePanel } from './SidePanel.tsx';
 import { SoundToggle } from './SoundToggle.tsx';
@@ -165,7 +166,17 @@ function RoundStarter({ g }: { g: GameView }) {
   );
 }
 
-function CenterTrick({ g, trick, held }: { g: GameView; trick: Trick | null; held: boolean }) {
+function CenterTrick({
+  g,
+  trick,
+  held,
+  onInfo,
+}: {
+  g: GameView;
+  trick: Trick | null;
+  held: boolean;
+  onInfo: (card: CardId) => void;
+}) {
   const members = useStore((s) => s.view?.members);
   const n = g.seats.length;
   const me = g.viewer === 'spectator' ? 0 : g.viewer;
@@ -189,6 +200,7 @@ function CenterTrick({ g, trick, held }: { g: GameView; trick: Trick | null; hel
               card={p.card}
               {...(p.as && { as: p.as })}
               highlight={winIdx === i}
+              onInfo={() => onInfo(p.card)}
               from={fly((p.seat - me + n) % n, n)}
             />
             <span className="trick-name">
@@ -329,6 +341,8 @@ export function Table() {
   const { trick, held } = useTrickDisplay(g?.tricks ?? [], g?.round ?? 0);
   const [roundScores, closeRoundScores] = useRoundScores(g, { held, paused: !!view?.paused });
   const [scoreboard, setScoreboard] = useState(false);
+  /** The card whose rule is open. */
+  const [ruleCard, setRuleCard] = useState<CardId | null>(null);
   if (!view || !g) return null;
   const n = g.seats.length;
   const me = g.viewer === 'spectator' ? 0 : g.viewer;
@@ -400,7 +414,7 @@ export function Table() {
               ))}
             </div>
             <div className="trick-area">
-              <CenterTrick g={g} trick={trick} held={held} />
+              <CenterTrick g={g} trick={trick} held={held} onInfo={setRuleCard} />
             </div>
           </div>
           <div className={`dock ${myTurn ? 'mine' : ''}`}>
@@ -408,9 +422,9 @@ export function Table() {
               {status}
             </p>
             <BidPicker g={g} />
-            {/* Its dialogs wait for the scores to close, instead of taking focus from under them. */}
-            {!held && !roundScores && !scoreboard && <AbilityPanel g={g} />}
-            <Hand held={held} />
+            {/* Its dialogs wait for the others to close, instead of taking focus from under them. */}
+            {!held && !roundScores && !scoreboard && ruleCard === null && <AbilityPanel g={g} />}
+            <Hand held={held} onInfo={setRuleCard} />
           </div>
         </section>
         <SidePanel />
@@ -422,10 +436,14 @@ export function Table() {
           onClose={() => {
             closeRoundScores();
             setScoreboard(false);
+            setRuleCard(null);
           }}
         />
       ) : (
-        scoreboard && <Scoreboard g={g} onClose={() => setScoreboard(false)} />
+        <>
+          {scoreboard && <Scoreboard g={g} onClose={() => setScoreboard(false)} />}
+          {ruleCard !== null && <CardRule card={ruleCard} onClose={() => setRuleCard(null)} />}
+        </>
       )}
     </div>
   );

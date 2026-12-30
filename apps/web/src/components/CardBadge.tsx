@@ -7,9 +7,12 @@ import { faceOf } from './cardFaces.tsx';
 export function CardBadge({
   kind,
   inline = false,
+  iconOnly = false,
 }: {
   kind: Parameters<typeof faceOf>[0];
   inline?: boolean;
+  /** Leave out the value, where the icon stands for a whole suit. */
+  iconOnly?: boolean;
 }) {
   const { fill, ink, icon, value } = faceOf(kind);
   return (
@@ -20,7 +23,7 @@ export function CardBadge({
       aria-hidden="true"
     >
       <svg viewBox="0 0 24 24">{icon}</svg>
-      {value !== undefined && <span>{value}</span>}
+      {value !== undefined && !iconOnly && <span>{value}</span>}
     </span>
   );
 }

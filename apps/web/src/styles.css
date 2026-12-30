@@ -222,6 +222,254 @@ a.btn {
   width: auto;
   justify-self: center;
 }
+.home.how-to {
+  max-width: 520px;
+}
+.how-to .muted {
+  font-size: 0.85rem;
+}
+.home .lesson-close {
+  width: auto;
+  min-height: 0;
+  padding: 0.5em;
+}
+.lesson-close svg {
+  display: block;
+  width: 16px;
+  height: 16px;
+}
+.lesson-progress {
+  height: 4px;
+  border-radius: 2px;
+  background: var(--line);
+}
+.lesson-progress span {
+  display: block;
+  height: 100%;
+  border-radius: 2px;
+  background: var(--gold);
+  transition: width 0.3s ease;
+}
+.lesson h1 {
+  font-size: 1.6rem;
+  margin: 0 0 6px;
+}
+/* Room for the longest page, so the stage and the buttons stay put from page to page. */
+.lesson-text {
+  min-height: 6.2em;
+  margin: 0 0 12px;
+  text-align: center;
+}
+.lesson-stage {
+  /* The scenes are sized in cqw, hundredths of this box, so each fits whatever the phone. */
+  container-type: inline-size;
+  position: relative;
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  height: 330px;
+  padding: 14px 10px 8px;
+  overflow: hidden;
+  border: 5px solid #6e431f;
+  border-radius: 18px;
+  background: #0d3b4c url('/board/sea.webp') center / cover;
+}
+.lesson-trick {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4cqw;
+}
+.lesson-stage .card {
+  width: min(100px, 27cqw);
+}
+.lesson-player {
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+}
+.lesson-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-weight: 700;
+  text-shadow: 0 1px 3px #000;
+}
+.lesson-name .portrait {
+  width: 24px;
+  height: 24px;
+  border-width: 1px;
+}
+.lesson-caption {
+  display: grid;
+  align-content: center;
+  min-height: 4.4em;
+  margin: 0;
+  padding: 4px 40px;
+  text-align: center;
+  border-radius: 10px;
+  background: rgba(18, 10, 34, 0.72);
+}
+/* Nothing to say yet: keep the place, but not the box. */
+.lesson-caption:has(span:empty) {
+  visibility: hidden;
+}
+.lesson-caption strong {
+  color: var(--gold);
+}
+.lesson-gain {
+  color: var(--good);
+}
+.lesson-replay {
+  position: absolute;
+  right: 14px;
+  bottom: 14px;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  background: var(--panel);
+  color: var(--gold);
+  font-size: 1.1rem;
+  line-height: 1;
+}
+/* Three hands of up to five cards: 3 × 28cqw and the gaps between them. */
+.lesson-hand {
+  display: flex;
+  justify-content: center;
+  width: 28cqw;
+}
+.lesson-hand .card {
+  width: 15cqw;
+}
+.lesson-hand .card + .card {
+  margin-left: -12cqw;
+}
+.lesson-coin {
+  display: grid;
+  place-items: center;
+  width: 64px;
+  height: 64px;
+  border-radius: 50%;
+  font: 700 1.7rem var(--display);
+  color: #2a1405;
+  background: radial-gradient(circle at 35% 30%, var(--gold-hi), var(--gold) 55%, var(--gold-lo));
+  box-shadow:
+    inset 0 0 0 3px rgba(255, 241, 168, 0.55),
+    0 4px 0 #6b370a;
+}
+.lesson-score {
+  display: grid;
+  grid-template-columns: auto auto;
+  align-content: center;
+  align-items: center;
+  justify-content: center;
+  gap: 14px 20px;
+  text-shadow: 0 1px 3px #000;
+}
+.lesson-score .lesson-coin {
+  text-shadow: none;
+}
+.lesson-label {
+  justify-self: end;
+  font: 700 1.1rem var(--display);
+}
+.lesson-marks {
+  display: flex;
+  gap: 8px;
+  min-height: 40px;
+  align-items: center;
+  font: 700 1.7rem var(--display);
+}
+.lesson-marks span {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border: 2px dashed rgba(251, 240, 212, 0.6);
+  border-radius: 8px;
+}
+.lesson-marks .won {
+  color: #0d2b18;
+  background: var(--good);
+  border: 0;
+}
+.lesson-marks .over {
+  color: #3a0d06;
+  background: var(--bad);
+  border: 0;
+}
+.lesson-marks svg {
+  width: 24px;
+  height: 24px;
+}
+.lesson-points {
+  grid-column: 1 / -1;
+  justify-self: center;
+  min-height: 1.3em;
+  font: 700 2.2rem/1.3 var(--display);
+}
+.lesson-points span {
+  display: inline-block;
+}
+.lesson-points.good {
+  color: var(--good);
+}
+.lesson-points.bad {
+  color: var(--bad);
+}
+/* What is on the table above, your own cards below, all a size smaller to fit. */
+.lesson-try {
+  display: grid;
+  align-content: space-evenly;
+}
+.lesson-try .lesson-trick,
+.lesson-choices {
+  display: flex;
+  justify-content: center;
+  gap: 14px;
+}
+.lesson-try .card {
+  width: 58px;
+}
+.lesson-try .lesson-player {
+  gap: 4px;
+  font-size: 0.8rem;
+}
+.lesson-choices .card {
+  width: 66px;
+}
+.lesson-choices .card:not(.dimmed, .highlight) img {
+  box-shadow:
+    0 0 0 2px var(--gold-hi),
+    0 0 10px var(--gold);
+}
+.lesson-pirate {
+  width: 16cqw;
+  border-radius: 6px;
+}
+.lesson-stage .lesson-trick:has(.lesson-pirate) {
+  gap: 2cqw;
+}
+.lesson-fan {
+  display: grid;
+  place-items: center;
+}
+.lesson-fan > div {
+  grid-area: 1 / 1;
+}
+.lesson-nav .btn {
+  flex: 1;
+}
+.link-btn {
+  justify-self: center;
+  padding: 6px 10px;
+  color: var(--muted);
+  background: none;
+  border: none;
+  font-size: 0.85rem;
+  text-decoration: underline;
+}
 .name-field {
   width: 100%;
   min-width: 0;
@@ -1277,7 +1525,15 @@ input[type='range'] {
   border-radius: 6px;
   box-shadow: 0 3px 10px rgba(0, 0, 0, 0.55);
 }
-button.card:hover:not(.dimmed) {
+/* Holding a card opens its rule, not the phone's own menu. */
+button.card {
+  -webkit-touch-callout: none;
+  user-select: none;
+}
+button.card.info {
+  cursor: help;
+}
+button.card:hover:not(.dimmed, .info) {
   translate: 0 -8px;
 }
 /* What a played Tigress counts as. Its text scales with the card. */
@@ -1713,36 +1969,45 @@ button.card.dimmed {
   border-top: 1px dashed #a5804a;
   font: 700 0.95rem var(--display);
 }
-.rules dl {
+.rules .rule-search {
+  width: 100%;
+  margin-bottom: 8px;
+  color: var(--parchment-ink);
+  background: #fff8e6;
+  border-color: #a5804a;
+  color-scheme: light;
+  /* 16px or more stops phones zooming in on focus. */
+  font-size: 1rem;
+}
+.rule-rows {
+  list-style: none;
   margin: 0 0 8px;
+  padding: 0;
 }
-.rules dl > div {
+.rule-rows li {
   display: grid;
-  grid-template-columns: 56px minmax(0, 1fr);
-  gap: 8px;
-  align-items: center;
-  margin-top: 8px;
+  grid-template-columns: 48px minmax(0, 1fr);
+  gap: 10px;
+  align-items: start;
+  padding: 8px 0;
 }
-.rules dt {
-  display: flex;
-  justify-content: center;
+.rule-rows li + li {
+  border-top: 1px solid rgba(165, 128, 74, 0.35);
 }
-.rules dt img {
-  width: 36px;
+.rule-rows img {
+  display: block;
+  width: 48px;
   border-radius: 4px;
   box-shadow: 0 1px 4px rgba(0, 0, 0, 0.45);
 }
-/* Several cards for one entry get a row of their own, so each can be tapped. */
-.rules dl > div:has(.card-peek + .card-peek) {
-  grid-template-columns: minmax(0, 1fr);
+.rule-rows p {
+  margin: 2px 0 0;
 }
-.rules dt:has(.card-peek + .card-peek) {
-  justify-content: flex-start;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-.rules dd {
-  margin: 0;
+.rule-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.95rem;
 }
 .rules .off {
   opacity: 0.6;
@@ -1836,6 +2101,20 @@ table.scores tr.miss td:nth-child(7) {
   position: sticky;
   left: 0;
   background: #291a3f;
+}
+
+.card-rule {
+  display: flex;
+  gap: 16px;
+  align-items: flex-start;
+  max-width: 440px;
+}
+.card-rule img {
+  width: min(130px, 32vw);
+  border-radius: 8px;
+}
+.card-rule h3 {
+  margin-top: 0;
 }
 
 .ranking {
@@ -2255,43 +2534,43 @@ table.scores tr.miss td:nth-child(7) {
 .trick-card:not(.leading) .card img {
   filter: brightness(0.85);
 }
-.trick .card {
+:is(.trick, .lesson-stage) .card {
   --glow: var(--gold);
   /* A thin line outside the glow's edge, for colours the dark table would swallow. */
   --rim: transparent;
 }
-.trick .card[data-glow='parrot'] {
+:is(.trick, .lesson-stage) .card[data-glow='parrot'] {
   --glow: #1fc75f;
 }
-.trick .card[data-glow='chest'] {
+:is(.trick, .lesson-stage) .card[data-glow='chest'] {
   --glow: #ffe53b;
 }
-.trick .card[data-glow='map'] {
+:is(.trick, .lesson-stage) .card[data-glow='map'] {
   --glow: #a855f7;
 }
-.trick .card:is([data-glow='roger'], [data-glow='skullKing']) {
+:is(.trick, .lesson-stage) .card:is([data-glow='roger'], [data-glow='skullKing']) {
   --glow: #000;
   --rim: var(--gold);
 }
-.trick .card:is([data-glow='pirate'], [data-glow='tigress']) {
+:is(.trick, .lesson-stage) .card:is([data-glow='pirate'], [data-glow='tigress']) {
   --glow: #ff2d3d;
 }
-.trick .card[data-glow='mermaid'] {
+:is(.trick, .lesson-stage) .card[data-glow='mermaid'] {
   --glow: #25e0d0;
 }
-.trick .card[data-glow='loot'] {
+:is(.trick, .lesson-stage) .card[data-glow='loot'] {
   --glow: #f5a800;
 }
-.trick .card[data-glow='kraken'] {
+:is(.trick, .lesson-stage) .card[data-glow='kraken'] {
   --glow: #a30d1c;
 }
-.trick .card[data-glow='whale'] {
+:is(.trick, .lesson-stage) .card[data-glow='whale'] {
   --glow: #fff;
 }
-.trick .card[data-glow='escape'] {
+:is(.trick, .lesson-stage) .card[data-glow='escape'] {
   --glow: #3d8bff;
 }
-.trick .card.highlight img {
+:is(.trick, .lesson-stage) .card.highlight img {
   outline: 3px solid var(--glow);
   box-shadow:
     0 0 0 5px var(--rim),
@@ -2306,7 +2585,7 @@ table.scores tr.miss td:nth-child(7) {
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .trick .card.highlight img {
+  :is(.trick, .lesson-stage) .card.highlight img {
     animation: none;
   }
 }

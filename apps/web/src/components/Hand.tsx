@@ -6,7 +6,14 @@ import { useSwipeFan } from '../swipeFan.ts';
 import { CardView } from './CardView.tsx';
 import { Modal } from './Modal.tsx';
 
-export function Hand({ held = false }: { held?: boolean }) {
+export function Hand({
+  held = false,
+  onInfo,
+}: {
+  held?: boolean;
+  /** Asks for a card's rule. */
+  onInfo?: (card: CardId) => void;
+}) {
   const game = useStore((s) => s.view?.game);
   const send = useStore((s) => s.send);
   const [pickTigress, setPickTigress] = useState<CardId | null>(null);
@@ -47,8 +54,15 @@ export function Hand({ held = false }: { held?: boolean }) {
     send('play', { card });
   };
 
-  // Left/Right move between cards; Enter or Space (native button) plays the focused card.
+  // Left/Right move between cards; Enter or Space (native button) plays the focused card, and
+  // ? shows its rule.
   const onKey = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (e.key === '?') {
+      const at = [...e.currentTarget.children].findIndex((s) => s.contains(document.activeElement));
+      const card = game.hand[at];
+      if (card !== undefined) onInfo?.(card);
+      return;
+    }
     if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
     const items = [...e.currentTarget.querySelectorAll<HTMLButtonElement>('button.card')];
     const i = items.indexOf(document.activeElement as HTMLButtonElement);
@@ -80,6 +94,7 @@ export function Hand({ held = false }: { held?: boolean }) {
                 tag
                 dimmed={!myTurn || !game.legal.includes(c)}
                 onClick={() => play(c)}
+                {...(onInfo && { onInfo: () => onInfo(c) })}
               />
             </div>
           </div>

@@ -40,13 +40,20 @@ class GameActivity : ComponentActivity() {
     private val assetHandler by lazy { WebViewAssetLoader.AssetsPathHandler(this) }
     private var failed = false
     private var safeTopPx = 0
+    /** Served from the page bundled into the app: single player, and How to play. */
     private var solo = false
+    private var lesson = false
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        solo = intent.getBooleanExtra(EXTRA_SOLO, false)
-        start = if (solo) SOLO_URL else intent.getStringExtra(EXTRA_URL) ?: return finish()
+        lesson = intent.getBooleanExtra(EXTRA_LESSON, false)
+        solo = lesson || intent.getBooleanExtra(EXTRA_SOLO, false)
+        start = when {
+            lesson -> LESSON_URL
+            solo -> SOLO_URL
+            else -> intent.getStringExtra(EXTRA_URL) ?: return finish()
+        }
         origin = HostAddress.origin(start)
 
         setContentView(R.layout.activity_game)
@@ -83,7 +90,7 @@ class GameActivity : ComponentActivity() {
         findViewById<Button>(R.id.back_to_list).setOnClickListener { finish() }
         onBackPressedDispatcher.addCallback(this) {
             when {
-                error.isVisible -> finish()
+                error.isVisible || lesson -> finish() // no game to lose
                 web.canGoBack() -> web.goBack()
                 else -> confirmLeave()
             }
@@ -216,13 +223,20 @@ class GameActivity : ComponentActivity() {
     companion object {
         private const val EXTRA_URL = "url"
         private const val EXTRA_SOLO = "solo"
+        private const val EXTRA_LESSON = "lesson"
         private const val SOLO_URL = "https://${WebViewAssetLoader.DEFAULT_DOMAIN}/solo.html"
 
-        /** The lobby's leave button goes here (see Lobby.tsx). */
+        /** The bundled page teaches the game at this address (see solo/main.tsx). */
+        private const val LESSON_URL = "$SOLO_URL#how-to-play"
+
+        /** The lobby's leave button and How to play's close button go here. */
         private const val MENU_URL = "skullking://menu"
 
         fun soloIntent(context: Context): Intent =
             Intent(context, GameActivity::class.java).putExtra(EXTRA_SOLO, true)
+
+        fun lessonIntent(context: Context): Intent =
+            Intent(context, GameActivity::class.java).putExtra(EXTRA_LESSON, true)
 
         fun intent(context: Context, url: String): Intent =
             Intent(context, GameActivity::class.java).putExtra(EXTRA_URL, url)
