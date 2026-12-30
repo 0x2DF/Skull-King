@@ -1,10 +1,20 @@
-import { useCallback, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type KeyboardEvent,
+} from 'react';
 import { cardKind, type CardId } from '@skull-king/engine';
 import { useStore } from '../state/store.ts';
 import { useGameKeys } from '../hooks.ts';
 import { useSwipeFan } from '../swipeFan.ts';
 import { CardView } from './CardView.tsx';
 import { Modal } from './Modal.tsx';
+
+/** A tap this soon after the bidding ends was still meant to read the card, not to play it. */
+const READING_MS = 600;
 
 export function Hand({
   held = false,
@@ -30,6 +40,17 @@ export function Hand({
     },
     [centre],
   );
+  // While bidding there is nothing to play, so a tap reads the card instead.
+  const reading = game?.phase.t === 'bidding';
+  const justRead = useRef(false);
+  useEffect(() => {
+    if (reading) {
+      justRead.current = true;
+      return;
+    }
+    const id = setTimeout(() => (justRead.current = false), READING_MS);
+    return () => clearTimeout(id);
+  }, [reading]);
   // With nothing focused, an arrow key jumps into the hand.
   useGameKeys(
     useCallback(
@@ -48,7 +69,8 @@ export function Hand({
 
   const myTurn = !held && game.phase.t === 'playing' && game.phase.turn === game.viewer;
 
-  const play = (card: CardId) => {
+  const tap = (card: CardId) => {
+    if (reading || justRead.current) return onInfo?.(card);
     if (!myTurn || !game.legal.includes(card)) return;
     if (cardKind(card).kind === 'tigress') return setPickTigress(card);
     send('play', { card });
@@ -74,7 +96,7 @@ export function Hand({
   return (
     <>
       <div
-        className={`hand fan ${fan.swipe ? 'swipe' : ''} ${myTurn ? 'turn' : 'waiting'}`}
+        className={`hand fan ${fan.swipe ? 'swipe' : ''} ${reading ? 'reading' : myTurn ? 'turn' : 'waiting'}`}
         ref={hand}
         role="group"
         aria-label="Your hand"
@@ -92,8 +114,8 @@ export function Hand({
               <CardView
                 card={c}
                 tag
-                dimmed={!myTurn || !game.legal.includes(c)}
-                onClick={() => play(c)}
+                dimmed={!reading && (!myTurn || !game.legal.includes(c))}
+                onClick={() => tap(c)}
                 {...(onInfo && { onInfo: () => onInfo(c) })}
               />
             </div>

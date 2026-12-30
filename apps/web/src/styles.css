@@ -1294,6 +1294,31 @@ body:has(.table-screen) {
     0 0 0 3px rgba(255, 197, 49, 0.35),
     0 0 22px var(--gold);
 }
+/* Time is about to run out: red on and off, or steady red where motion is reduced. */
+.seat.hurry {
+  --alarm: #ff3b30;
+  border-color: var(--alarm);
+  box-shadow:
+    0 0 0 3px var(--alarm),
+    0 0 26px var(--alarm);
+  animation: hurry 1s ease-in-out infinite;
+}
+.seat.hurry .timer > div {
+  background: var(--alarm);
+}
+@keyframes hurry {
+  50% {
+    border-color: var(--line);
+    box-shadow:
+      0 0 0 3px transparent,
+      0 0 0 transparent;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .seat.hurry {
+    animation: none;
+  }
+}
 .seat-face {
   position: relative;
   margin-top: -22px;
@@ -1558,6 +1583,9 @@ button.card {
   user-select: none;
 }
 button.card.info {
+  cursor: help;
+}
+.hand.reading button.card {
   cursor: help;
 }
 button.card:hover:not(.dimmed, .info) {

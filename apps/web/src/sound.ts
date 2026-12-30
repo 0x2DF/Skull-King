@@ -1,6 +1,6 @@
 import type { RoomView, WireEvent } from '@skull-king/protocol';
 
-export type Cue = 'card' | 'turn' | 'trick' | 'win' | 'over' | 'chat';
+export type Cue = 'card' | 'turn' | 'trick' | 'win' | 'over' | 'chat' | 'hurry';
 
 /** Which sound an event deserves, if any. `view` is the room after the event. */
 export function cueFor(view: RoomView, e: WireEvent): Cue | null {
@@ -48,6 +48,11 @@ const NOTES: Record<Cue, [number, number, number][]> = {
     [784, 0.45, 0.4],
   ],
   chat: [[990, 0, 0.07]],
+  hurry: [
+    [1047, 0, 0.08],
+    [1047, 0.15, 0.08],
+    [1047, 0.3, 0.16],
+  ],
 };
 
 const KEY = 'sk:sound';
