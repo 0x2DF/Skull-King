@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { RoomView, ServerMessage } from '@skull-king/protocol';
+import { logText } from '../src/state/log.ts';
 import { useStore } from '../src/state/store.ts';
 
 const view = (): RoomView => ({
@@ -66,7 +67,7 @@ describe('store', () => {
     const s = useStore.getState();
     expect(s.view?.members.map((m) => m.id)).toEqual(['a', 'b', 'c']);
     expect(s.seq).toBe(3);
-    expect(s.log.map((l) => l.text)).toEqual(['b joined', 'c joined']);
+    expect(s.log.map(logText)).toEqual(['b joined', 'c joined']);
   });
   it('flags a gap, ignores events until the next snapshot', () => {
     const { handle } = useStore.getState();

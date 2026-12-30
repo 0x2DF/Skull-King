@@ -163,7 +163,7 @@ describe('accessibility', () => {
   it('labels number cards with their suit and value', () => {
     const { container } = render(<CardView card={15} />);
     const badge = container.querySelector('.suit-badge');
-    expect(badge?.getAttribute('data-suit')).toBe('chest');
+    expect(badge?.getAttribute('data-icon')).toBe('chest');
     expect(badge?.textContent).toBe('1');
   });
 

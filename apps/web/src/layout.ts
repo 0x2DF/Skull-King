@@ -10,6 +10,9 @@ export function seatPosition(rel: number, n: number): { x: number; y: number } {
  */
 export const NARROW = '(max-width: 560px)';
 
+/** Where the side panel is a sheet over the table. Keep in step with styles.css. */
+export const SHEET = '(max-width: 860px)';
+
 /** Columns for the players across the top of a phone: one row up to four, then two. */
 export const seatColumns = (n: number): number => (n <= 4 ? n : Math.ceil(n / 2));
 
