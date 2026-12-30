@@ -100,11 +100,13 @@ export function AbilityPanel({ g }: { g: GameView }) {
           <div className="row">
             {([-1, 0, 1] as const).map((delta) => {
               const bid = (g.bids[me] ?? 0) + delta;
+              // The cards dealt this round, not those left in hand: a bid counts tricks already won.
+              const dealt = g.config.handSizes[g.round] ?? 0;
               return (
                 <button
                   key={delta}
                   className="btn"
-                  disabled={bid < 0 || bid > (g.handCounts[me] ?? 0)}
+                  disabled={bid < 0 || bid > dealt}
                   onClick={() => send('ability', { payload: { ability: 'harry', delta } })}
                 >
                   {delta === 0 ? 'Keep' : delta > 0 ? '+1' : '−1'}
