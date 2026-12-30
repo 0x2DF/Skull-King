@@ -22,6 +22,7 @@
   <a href="#-the-game">The game</a> ·
   <a href="#-set-sail">Play locally</a> ·
   <a href="#-the-deck">The deck</a> ·
+  <a href="#-cursed-seas">Cursed Seas</a> ·
   <a href="#-how-a-round-goes">Rules</a> ·
   <a href="#-below-decks">Architecture</a>
 </p>
@@ -29,7 +30,7 @@
 <br>
 
 <p align="center">
-  <img src="docs/screens/table.png" alt="The table: five players around the felt, a trick in the middle, your hand below" width="100%">
+  <img src="docs/screens/table.webp" alt="The table: five players around the felt, a trick in the middle, your hand below" width="100%">
 </p>
 
 ---
@@ -42,8 +43,12 @@ This is a from-scratch rebuild of the earlier [Angular/Node version](https://git
 
 <table>
   <tr>
-    <td width="50%"><img src="docs/screens/lobby.png" alt="Lobby with crew, bots and rule toggles"><br><sub><b>Lobby.</b> Invite by link, add bots, switch on any card or rule, pick a hand-size preset.</sub></td>
-    <td width="50%"><img src="docs/screens/round-summary.png" alt="Round summary with bids, tricks won, bonus and wager"><br><sub><b>Round summary.</b> Bid, tricks won, base score, bonus and Rascal wager for every seat.</sub></td>
+    <td width="50%"><img src="docs/screens/lobby.webp" alt="Lobby with crew, bots, round presets and card toggles"><br><sub><b>Lobby.</b> Invite by link or QR code, add bots, switch on any card or rule, pick a hand-size preset.</sub></td>
+    <td width="50%"><img src="docs/screens/round-summary.webp" alt="Round summary with bids, tricks won, round scores and totals"><br><sub><b>Round summary.</b> Bid, tricks won, round score and total for every seat, with any bonus or wager.</sub></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/screens/pirate-skill.webp" alt="Bendt the Bandit's screen: two new cards above the rest of the hand"><br><sub><b>Pirate abilities.</b> Each pirate has a screen of its own. Here Bendt has drawn two cards and wants two back.</sub></td>
+    <td width="50%" align="center"><img src="docs/screens/phone.webp" alt="The table on a phone: players across the top, the trick below, the hand at the bottom" width="50%"><br><sub><b>On a phone.</b> Players across the top, the trick below, and a hand you can swipe through.</sub></td>
   </tr>
 </table>
 
@@ -52,12 +57,14 @@ This is a from-scratch rebuild of the earlier [Angular/Node version](https://git
 |                          |                                                                                                          |
 | ------------------------ | -------------------------------------------------------------------------------------------------------- |
 | 🃏 **The full deck**     | Base game plus the Tigress, Loot, the Kraken and the White Whale. Each optional card is a toggle.        |
+| 🌊 **Cursed Seas**       | An optional expansion of [13 more cards](#-cursed-seas), each with its own switch.                       |
 | 🏴‍☠️ **Pirate abilities**  | Rosie, Bendt, Rascal, Juanita and Harry, each with a prompt, a deadline and a sensible default.          |
 | 🎯 **Two scoring modes** | Classic, and Rascal scoring with the Cannonball / Grapeshot choice.                                      |
 | 🔢 **Variable rounds**   | The six rulebook presets (Even Keeled, Whirlpool, Past Your Bedtime…) or the standard ten rounds.        |
 | 🤖 **Bots**              | Easy, Medium, Hard and Very hard players, with optional trash talk. A bot also takes over a kicked seat. |
 | 🔌 **Rock-solid tables** | Turn timers, auto-play, reconnects that keep your seat, host migration, pause when nobody is around.     |
 | 🎞️ **Replays and stats** | Step through any finished game with every hand face up, and compare bids hit, tricks and bonuses.        |
+| 📖 **Easy to learn**     | An interactive “How to play” lesson, a Rules tab listing the cards in play, and a log of every trick.    |
 | ♿ **Easy to play**      | Fits a phone, plays from the keyboard, marks suits by shape as well as colour, sound with a mute.        |
 | 💾 **Survives restarts** | Every action goes to Postgres; unfinished games come back on startup.                                    |
 | 🛡️ **Honest server**     | One actor per room, redacted views per seat, rate limits, origin checks, per-player mute.                |
@@ -80,6 +87,8 @@ This is a from-scratch rebuild of the earlier [Angular/Node version](https://git
 
 74 cards: four suits of 1–14 (Parrot, Chest, Map and the trump **Jolly Roger**), five Escapes, five Pirates, the Tigress, the Skull King, two Mermaids, two Loot, the Kraken and the White Whale.
 
+The Tigress, Loot, the Kraken, the White Whale and the pirate abilities are off in a new room: switch them on in the lobby. Without those cards the deck has 69, one too few for seven players to play the standard ten rounds.
+
 **Who beats whom.** Pirate beats Mermaid, Skull King beats Pirate, and Mermaid beats Skull King. With all three in one trick, the first Mermaid wins. Everything else is numbers: follow the led suit if you can, Jolly Roger trumps.
 
 <table>
@@ -91,29 +100,9 @@ This is a from-scratch rebuild of the earlier [Angular/Node version](https://git
   </tr>
 </table>
 
-### Cursed Seas
-
-An optional expansion of 13 more cards, all off by default. Each has a switch of its own in the lobby, next to one for the whole set.
-
-| Card                    | Effect                                                                |
-| ----------------------- | --------------------------------------------------------------------- |
-| **The Lookout**         | Secretly see one random card in another player's hand.                |
-| **The Navigator**       | If it leads, name the suit everyone must follow.                      |
-| **Fog Bank**            | Everyone after you plays any card face down, whatever suit was led.   |
-| **The Siren's Song**    | Choose a player who hasn't played yet: they play a random legal card. |
-| **Under the Table**     | Choose a player. You each secretly pick a card, then swap.            |
-| **Powder Keg**          | Destroys the highest number in the trick. The next best card wins.    |
-| **The Nethersea**       | Turns the trick upside down: the weak beat the strong.                |
-| **The Ship's Rat**      | Loses to everything but the Skull King (+40).                         |
-| **The Hydra**           | The trick counts as two.                                              |
-| **Ghost Ship**          | The previous trick goes to this trick's winner.                       |
-| **The Maelstrom**       | After the trick, every hand passes to the left.                       |
-| **Davy Jones' Ledger**  | After the trick, every bid passes to the right.                       |
-| **Message in a Bottle** | Miss your bid by exactly one this round and it costs you nothing.     |
-
 ### The five pirates
 
-Win a trick _with_ the pirate (not just capture it) and its ability triggers immediately, never on the final trick of a round.
+Win a trick _with_ the pirate (not just capture it) and its ability triggers immediately, never on the final trick of a round. Abilities are one switch in the lobby.
 
 <table>
   <tr>
@@ -127,11 +116,59 @@ Win a trick _with_ the pirate (not just capture it) and its ability triggers imm
 
 <p align="right"><a href="#readme-top">back to top ↑</a></p>
 
+## 🌊 Cursed Seas
+
+An optional expansion of 13 more cards, one copy of each, that bend the trick, the hands and even the bids. All are off by default: the lobby has a switch for each card and one for the whole set. The Rules tab lists the ones in play.
+
+**When you play it**
+
+<table>
+  <tr>
+    <td align="center" valign="top" width="20%"><img src="apps/web/public/cards/75.webp" alt="" width="96"><br><b>The Lookout</b><br><sub>Secretly see one random card in another player's hand.</sub></td>
+    <td align="center" valign="top" width="20%"><img src="apps/web/public/cards/76.webp" alt="" width="96"><br><b>The Navigator</b><br><sub>If it leads, name the suit everyone must follow.</sub></td>
+    <td align="center" valign="top" width="20%"><img src="apps/web/public/cards/77.webp" alt="" width="96"><br><b>Fog Bank</b><br><sub>Everyone after you plays any card face down, whatever suit was led.</sub></td>
+    <td align="center" valign="top" width="20%"><img src="apps/web/public/cards/78.webp" alt="" width="96"><br><b>The Siren's Song</b><br><sub>Choose a player who hasn't played yet: they play a random legal card.</sub></td>
+    <td align="center" valign="top" width="20%"><img src="apps/web/public/cards/79.webp" alt="" width="96"><br><b>Under the Table</b><br><sub>Choose a player. You each secretly pick a card, then swap.</sub></td>
+  </tr>
+</table>
+
+**When the trick is decided**
+
+<table>
+  <tr>
+    <td align="center" valign="top" width="20%"><img src="apps/web/public/cards/80.webp" alt="" width="96"><br><b>Powder Keg</b><br><sub>Destroys the highest number in the trick. The next best card wins.</sub></td>
+    <td align="center" valign="top" width="20%"><img src="apps/web/public/cards/81.webp" alt="" width="96"><br><b>The Nethersea</b><br><sub>Turns the trick upside down: the weak beat the strong.</sub></td>
+    <td align="center" valign="top" width="20%"><img src="apps/web/public/cards/82.webp" alt="" width="96"><br><b>The Ship's Rat</b><br><sub>Loses to everything but the Skull King (+40). If a Mermaid is there too, she wins.</sub></td>
+  </tr>
+</table>
+
+**After the trick, or when the round is scored**
+
+<table>
+  <tr>
+    <td align="center" valign="top" width="20%"><img src="apps/web/public/cards/83.webp" alt="" width="96"><br><b>The Hydra</b><br><sub>The trick counts as two.</sub></td>
+    <td align="center" valign="top" width="20%"><img src="apps/web/public/cards/84.webp" alt="" width="96"><br><b>Ghost Ship</b><br><sub>The previous trick goes to this trick's winner. Bonuses stay put.</sub></td>
+    <td align="center" valign="top" width="20%"><img src="apps/web/public/cards/85.webp" alt="" width="96"><br><b>The Maelstrom</b><br><sub>Every hand passes to the left. Bids stay put.</sub></td>
+    <td align="center" valign="top" width="20%"><img src="apps/web/public/cards/86.webp" alt="" width="96"><br><b>Davy Jones' Ledger</b><br><sub>Every bid passes to the right.</sub></td>
+    <td align="center" valign="top" width="20%"><img src="apps/web/public/cards/87.webp" alt="" width="96"><br><b>Message in a Bottle</b><br><sub>Miss your bid by exactly one this round and you lose no points for it.</sub></td>
+  </tr>
+</table>
+
+Good to know:
+
+- **Most of them are Escapes.** Apart from the Nethersea, which can never win, and the Ship's Rat, each counts as an Escape on top of its effect.
+- **The Nethersea reverses the order.** Low beats high, other suits beat the led suit, any suit beats Jolly Roger, Escapes beat numbers, and numbers beat characters.
+- **Bots play them too.** Very hard plays as Hard while any of these cards is in the deck, because its network never learned them.
+
+Every ruling is in [docs/cursed-seas-plan.md](docs/cursed-seas-plan.md).
+
+<p align="right"><a href="#readme-top">back to top ↑</a></p>
+
 <p align="center"><img src="docs/banners/rules.webp" alt="How a round goes" width="100%"></p>
 
 ## 📜 How a round goes
 
-1. **Deal.** Round _r_ deals _r_ cards (hands are capped at 8 for eight players). All 74 cards are reshuffled every round.
+1. **Deal.** Round _r_ deals _r_ cards (hands are capped at 8 for eight players). The whole deck is reshuffled every round.
 2. **Bid.** Everyone secretly bids how many tricks they will win. Bids are revealed together.
 3. **Play.** Take turns playing a card; the winner of each trick leads the next.
 4. **Score.** Hit your bid exactly and you are paid for it; miss and you are charged.
@@ -141,9 +178,11 @@ Win a trick _with_ the pirate (not just capture it) and its ability triggers imm
 | Bid _n_ ≥ 1, won exactly _n_ | **+20 × n**           |
 | Bid _n_ ≥ 1, missed          | **−10 × how far off** |
 | Bid 0, won none              | **+10 × cards dealt** |
-| Bid 0, won one               | **−10 × cards dealt** |
+| Bid 0, won any               | **−10 × cards dealt** |
 
-**Bonuses** count only if you made your bid: +10 per 14 in a suit you captured (+20 for the Roger 14), +20 per Mermaid your Pirate captures, +30 per Pirate your Skull King captures, +40 for a Mermaid capturing the Skull King, and +20 each for a Loot alliance where both players bid right. **Rascal scoring** pays a full score for a direct hit, half for a glancing blow (off by one) and nothing past that.
+**Bonuses** count only if you made your bid: +10 per 14 in a suit you captured (+20 for the Roger 14), +20 per Mermaid your Pirate captures, +30 per Pirate your Skull King captures, +40 for a Mermaid (or the Ship's Rat) capturing the Skull King, and +20 each for a Loot alliance where both players bid right.
+
+**Rascal scoring** puts 10 × cards dealt at stake for everyone, whatever they bid: all of it for a direct hit, half for a glancing blow (off by one) and nothing past that. Bonuses scale the same way. With **Cannonball / Grapeshot** on, each player picks a shot every round: Grapeshot scores as above, a Cannonball pays 15 × cards dealt for a direct hit and nothing otherwise.
 
 <p align="right"><a href="#readme-top">back to top ↑</a></p>
 
@@ -193,7 +232,7 @@ This builds the web app, then starts one server on port 3000 that serves the gam
 - **Some networks block devices from reaching each other** (hotels, offices, guest Wi-Fi). Use a hotspot there too.
 - Games live in memory, so stopping the server ends them. Set `DATABASE_URL` as below to keep them.
 
-**Android app (optional).** The app opens on two choices: **Single player**, where the whole game runs on the phone against bots with no PC or network, and **LAN game**. For the second, players can join from the app in [`Skull-King-apk`](Skull-King-apk): it lists PCs running `pnpm lan` on the network, or scans the join QR code, then plays full screen. Build it with the Android SDK (run `pnpm install` first, since the build bundles the single-player page with Vite; point `sdk.dir` in `Skull-King-apk/local.properties` or `ANDROID_HOME` at it) and JDK 17+:
+**Android app (optional).** The app opens on three choices: **Single player**, where the whole game runs on the phone against bots with no PC or network, **LAN game**, and **How to play**. For a LAN game, players can join from the app in [`Skull-King-apk`](Skull-King-apk): it lists PCs running `pnpm lan` on the network, or scans the join QR code, then plays full screen. Build it with the Android SDK (run `pnpm install` first, since the build bundles the single-player page with Vite; point `sdk.dir` in `Skull-King-apk/local.properties` or `ANDROID_HOME` at it) and JDK 17+:
 
 ```sh
 cd Skull-King-apk
@@ -255,32 +294,32 @@ flowchart LR
     Engine -. same code .-> Store
 ```
 
-| Path                                     | What lives there                                                                                                         |
-| ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
-| [`packages/engine`](packages/engine)     | The rules: a pure, deterministic reducer with a seeded RNG, scoring, `legalPlays`, redacted `viewFor`. No dependencies.  |
-| [`packages/protocol`](packages/protocol) | zod schemas for every client ⇄ server message.                                                                           |
-| [`packages/bots`](packages/bots)         | Easy, Medium, Hard, Very hard and random players that only ever see their own view.                                      |
-| [`apps/server`](apps/server)             | Fastify + `ws`. One serialized actor per room, timers, sessions, Postgres, recovery.                                     |
-| [`apps/web`](apps/web)                   | The React client; uses the engine's `legalPlays` to dim illegal cards.                                                   |
-| [`tools/sim`](tools/sim)                 | Plays thousands of bot games and fails on any broken invariant.                                                          |
-| [`tools/assets`](tools/assets)           | Turns the card scans into small WebP files.                                                                              |
-| [`Skull-King-apk`](Skull-King-apk)       | Android app that finds a PC running `pnpm lan` and plays in a full-screen WebView. A Gradle project, not a pnpm package. |
+| Path                                     | What lives there                                                                                                                    |
+| ---------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| [`packages/engine`](packages/engine)     | The rules: a pure, deterministic reducer with a seeded RNG, scoring, `legalPlays`, redacted `viewFor`. No dependencies.             |
+| [`packages/protocol`](packages/protocol) | zod schemas for every client ⇄ server message.                                                                                      |
+| [`packages/bots`](packages/bots)         | Easy, Medium, Hard, Very hard and random players that only ever see their own view.                                                 |
+| [`apps/server`](apps/server)             | Fastify + `ws`. One serialized actor per room, timers, sessions, Postgres, recovery.                                                |
+| [`apps/web`](apps/web)                   | The React client; uses the engine's `legalPlays` to dim illegal cards.                                                              |
+| [`tools/sim`](tools/sim)                 | Plays thousands of bot games and fails on any broken invariant.                                                                     |
+| [`tools/assets`](tools/assets)           | Turns the card scans and paintings into the cards, faces, backdrops and banners, and compresses the music.                          |
+| [`Skull-King-apk`](Skull-King-apk)       | Android app: single player against bots, or a full-screen WebView on a PC running `pnpm lan`. A Gradle project, not a pnpm package. |
 
 **Design choices worth knowing**
 
 - **Pure engine.** No clock, no `Math.random`: time arrives on the action and randomness comes from the seeded state, so a game replays exactly from its seed and action log.
 - **One actor per room.** Sockets, timers and bot moves all queue through one mailbox, so there are no races to reason about.
 - **Seats belong to sessions, not sockets.** Drop your connection and you keep your chair; the server plays it until you are back.
-- **Nothing secret leaves the server.** Views are redacted per seat. The seed and RNG state never reach any client, and private events (Bendt's draw, Juanita's look, a card played face down) go to one seat only.
+- **Nothing secret leaves the server.** Views are redacted per seat. The seed and RNG state never reach any client during a game (a replay includes the seed, once the game is over), and private events (Bendt's draw, Juanita's look, the card the Lookout sees, a card played face down) go to one seat only.
 
 ### Testing
 
 ```sh
 pnpm test                  # unit, property-based and integration tests
 pnpm test:coverage         # the engine must stay at 95% line coverage
-pnpm sim -- --games 1000   # random games, every card and rule, checks invariants
+pnpm sim -- --games 1000   # random games, half with every special card and rule; checks invariants
 pnpm sim -- --games 1000 --cursed   # the same with the Cursed Seas cards in every game
-pnpm sim -- --bots         # bot levels against each other; prints mean scores
+pnpm sim -- --bots         # Hard, Medium, Easy and random bots against each other; prints mean scores
 pnpm sim -- --duel hard,medium --deals 100   # two bots on duplicate deals; paired score and win-rate gaps
 pnpm typecheck && pnpm lint
 ```
@@ -296,11 +335,11 @@ pnpm very-hard:update <path to latest.bot>   # copies it, and has the trainer re
 pnpm vitest run very-hard                    # the game’s bot must make the same moves
 ```
 
-The update needs the trainer built in the `bot-training` worktree (or `--trainer <executable>`). Commit the weights and `test/very-hard-games.jsonl` together. If the test fails, or the file is the wrong size, the network or its inputs changed in the trainer: port that change to `packages/bots/src/very-hard`. In games with more than 10 rounds or 10 cards, which the network has no room for, a Very hard bot plays as Hard.
+The update needs the trainer built in the `bot-training` worktree (or `--trainer <executable>`). Commit the weights and `test/very-hard-games.jsonl` together. If the test fails, or the file is the wrong size, the network or its inputs changed in the trainer: port that change to `packages/bots/src/very-hard`. A Very hard bot plays as Hard in games with Cursed Seas cards, which the network never learned, and in games with more than 10 rounds or 10 cards, which it has no room for.
 
 ### Card art
 
-`pnpm --filter @skull-king/assets build` regenerates `apps/web/public/cards` (small WebP) from the reference project's scans. `pnpm --filter @skull-king/assets banners` rebuilds the README banners, the home logo and the tab icon from those scans and the box cover in `docs/art`.
+`pnpm --filter @skull-king/assets build` regenerates `apps/web/public/cards` (small WebP) from the reference project's scans, and `pnpm --filter @skull-king/assets cursed` adds the Cursed Seas cards from paintings in `docs/raw-assets`, which is not in the repository. `pnpm --filter @skull-king/assets banners` rebuilds the README banners, the home logo and the tab icon from those scans and the box cover in `docs/art`; `avatars` and `board`, run the same way, make the players’ faces and the table backdrops.
 
 ### Music
 
@@ -311,7 +350,7 @@ The repository ships no music. With your own FLACs in `audio/` and ffmpeg on the
 ## 📄 License and credits
 
 - The [earlier version](https://github.com/0x2DF/Skull-King/tree/6ea6eed89dfd53149e2689072b20a07bc34f55c3) is MIT-licensed. A license for this rewrite has not been chosen yet.
-- **Skull King** is a game by Grandpa Beck's Games. The rules implemented here follow its 2021 rulebook, and the card art in `apps/web/public/cards` comes from scans of that edition. The box cover, and the banners and icons made from this art, are theirs too. The art belongs to its owners, is used here for private, non-commercial play, and is not covered by any license on this code.
+- **Skull King** is a game by Grandpa Beck's Games. The rules implemented here follow its 2021 rulebook, and the card art in `apps/web/public/cards` comes from scans of that edition, except for the Cursed Seas cards, which are not part of it. The box cover, and the banners and icons made from this art, are theirs too. The art belongs to its owners, is used here for private, non-commercial play, and is not covered by any license on this code.
 - Built on [Fastify](https://fastify.dev), [ws](https://github.com/websockets/ws), [React](https://react.dev), [Vite](https://vite.dev), [Zustand](https://zustand.docs.pmnd.rs), [Framer Motion](https://motion.dev), [zod](https://zod.dev), [Drizzle](https://orm.drizzle.team), [Vitest](https://vitest.dev) and [fast-check](https://fast-check.dev).
 
 <p align="center"><sub>Fair winds, and may your bids always be exact. 🏴‍☠️</sub></p>
