@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { GameView, Trick } from '@skull-king/engine';
 import { TRICK_HOLD_MS } from '@skull-king/protocol';
-import { serverNow } from './state/store.ts';
+import { playCue } from './sound.ts';
+import { serverNow, useStore } from './state/store.ts';
 
 /** Re-renders every `ms` and returns the current server time. */
 export function useServerNow(ms = 200): number {
@@ -11,6 +12,46 @@ export function useServerNow(ms = 200): number {
     return () => clearInterval(id);
   }, [ms]);
   return now;
+}
+
+/** How long before a deadline the player is warned that their time is running out. */
+export const HURRY_MS = 5000;
+
+/** When the time to move runs out for a seat the game is waiting on; null for any other seat. */
+export function seatDeadline(g: GameView, seat: number): number | null {
+  const p = g.phase;
+  switch (p.t) {
+    case 'bidding':
+      return g.hasBid[seat] ? null : p.deadline;
+    case 'cannon':
+      return g.hasLoaded[seat] ? null : p.deadline;
+    case 'playing':
+      return p.turn === seat ? p.deadline : null;
+    case 'ability':
+    case 'wager':
+    case 'bidAdjust':
+      return p.actor === seat ? p.deadline : null;
+    default:
+      return null;
+  }
+}
+
+/** Sounds a warning, once per deadline, when your own time to move is about to run out. */
+export function useHurryCue(g: GameView | null | undefined, paused: boolean): void {
+  const deadline = g && g.viewer !== 'spectator' && !paused ? seatDeadline(g, g.viewer) : null;
+  // The estimate of the server's clock can improve while we wait.
+  const skew = useStore((s) => s.skew);
+  const warned = useRef<number | null>(null);
+  useEffect(() => {
+    if (deadline === null || warned.current === deadline) return;
+    const left = deadline - (Date.now() + skew);
+    if (left <= 0) return;
+    const id = setTimeout(() => {
+      warned.current = deadline;
+      playCue('hurry');
+    }, left - HURRY_MS);
+    return () => clearTimeout(id);
+  }, [deadline, skew]);
 }
 
 /**

@@ -19,7 +19,10 @@ import {
   trickGrid,
 } from '../layout.ts';
 import {
+  HURRY_MS,
+  seatDeadline,
   useGameKeys,
+  useHurryCue,
   useMediaQuery,
   useRoundScores,
   useServerNow,
@@ -64,29 +67,27 @@ interface SeatProps {
 
 function SeatBadge({ g, seat, rel, leads }: SeatProps) {
   const members = useStore((s) => s.view?.members);
+  const paused = useStore((s) => s.view?.paused);
   const now = useServerNow();
   const n = g.seats.length;
   const pos = seatPosition(rel, n);
   const me = seat === g.viewer;
   const member = members?.find((m) => m.id === g.seats[seat]?.id);
   const phase = g.phase;
-  const active =
-    (phase.t === 'playing' && phase.turn === seat) ||
-    (phase.t === 'bidding' && !g.hasBid[seat]) ||
-    (phase.t === 'cannon' && !g.hasLoaded[seat]) ||
-    ((phase.t === 'ability' || phase.t === 'wager' || phase.t === 'bidAdjust') &&
-      phase.actor === seat);
+  const deadline = seatDeadline(g, seat);
+  const active = deadline !== null;
   const t = g.config.timeouts;
   const total = phase.t === 'bidding' ? t.bidMs : phase.t === 'playing' ? t.playMs : t.abilityMs;
-  const deadline = 'deadline' in phase ? phase.deadline : 0;
-  const frac = active && deadline ? Math.max(0, Math.min(1, (deadline - now) / total)) : 0;
+  const left = active ? Math.max(0, deadline - now) : 0;
+  const frac = Math.min(1, left / total);
+  const hurry = !paused && left > 0 && left <= HURRY_MS;
   const bid = g.bids[seat] ?? null;
   const won = tricksWon(g, seat);
   // How the bid is going, once there is something to say about it.
   const tally = bid === null || won < bid ? '' : won === bid ? 'met' : 'over';
   return (
     <div
-      className={`seat ${active ? 'active' : ''} ${me ? 'me' : ''}`}
+      className={`seat ${active ? 'active' : ''} ${hurry ? 'hurry' : ''} ${me ? 'me' : ''}`}
       style={{ '--x': `${pos.x}%`, '--y': `${pos.y}%`, '--rel': rel } as CSSProperties}
       role="group"
       aria-label={`${g.seats[seat]?.name}${me ? ' (you)' : ''}`}
@@ -402,6 +403,7 @@ export function Table() {
   const [cardIcons, setCardIcons] = useState(cardIconsOn);
   const { trick, held } = useTrickDisplay(g?.tricks ?? [], g?.round ?? 0);
   const [roundScores, closeRoundScores] = useRoundScores(g, { held, paused: !!view?.paused });
+  useHurryCue(g, !!view?.paused);
   const [scoreboard, setScoreboard] = useState(false);
   /** The card whose rule is open. */
   const [ruleCard, setRuleCard] = useState<CardId | null>(null);

@@ -125,8 +125,8 @@ export function Rules() {
         <details>
           <summary>Cards</summary>
           <p>
-            In a game, tap a card on the table to read its rule. For one in your hand, hold it or
-            right-click it.
+            In a game, tap a card on the table to read its rule. For one in your hand, tap it during
+            the bidding, or hold it or right-click it at any time.
           </p>
           <RuleRows rules={CARD_RULES} onPeek={setShown} />
           <p>If both the Kraken and the White Whale are played, the second one decides.</p>
