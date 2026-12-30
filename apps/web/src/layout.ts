@@ -13,6 +13,22 @@ export const NARROW = '(max-width: 560px)';
 /** Where the side panel is a sheet over the table. Keep in step with styles.css. */
 export const SHEET = '(max-width: 860px)';
 
+/** Where a chat bubble finds room beside its seat; on anything narrower a line shows instead. */
+export const BUBBLES = '(min-width: 1101px)';
+
+/**
+ * Where a seat's chat bubble goes so that it stays off the other seats: `up`, `down` or `beside`
+ * the seat, and lined up with its `left`, `right` or `mid`dle.
+ */
+export function bubbleSpot(rel: number, n: number): { side: string; align: string } {
+  const { x, y } = seatPosition(rel, n);
+  const outer = x < 49 ? 'left' : x > 51 ? 'right' : 'mid';
+  const inner = x < 49 ? 'inner-left' : x > 51 ? 'inner-right' : 'mid';
+  if (y < 28) return { side: 'down', align: inner };
+  if (y > 55) return { side: 'down', align: n >= 6 ? 'mid' : outer };
+  return n >= 7 ? { side: 'beside', align: outer } : { side: 'up', align: outer };
+}
+
 /** Where the lobby is a single column. Keep in step with styles.css. */
 export const LOBBY_NARROW = '(max-width: 640px)';
 

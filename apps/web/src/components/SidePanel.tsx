@@ -10,6 +10,12 @@ import { Rules } from './Rules.tsx';
 
 type Tab = 'log' | 'chat' | 'rules';
 
+/** Which page the panel shows, and, on narrow screens, whether it is unfolded. */
+export interface Panel {
+  tab: Tab;
+  open: boolean;
+}
+
 type Line = ReturnType<typeof useStore.getState>['chat'][number];
 
 /** One chat line. Tapping someone else's face or name mutes them, and again to undo. */
@@ -44,22 +50,44 @@ function ChatLine({ line }: { line: Line }) {
   );
 }
 
-export function Chat() {
+/** Whether chat may show notices, counts and beeps. The messages arrive either way. */
+function NotifySwitch() {
+  const notify = useStore((s) => s.notify);
+  const setNotify = useStore((s) => s.setNotify);
+  return (
+    <label className="notify">
+      <span>Notify me</span>
+      <input
+        type="checkbox"
+        role="switch"
+        className="visually-hidden"
+        checked={notify}
+        onChange={(e) => setNotify(e.target.checked)}
+      />
+      <span className="notify-track" aria-hidden="true" />
+    </label>
+  );
+}
+
+/** `visible`: whether it is on screen, which is what makes its messages read. */
+export function Chat({ visible = true }: { visible?: boolean }) {
   const chat = useStore((s) => s.chat);
   const send = useStore((s) => s.send);
   const unread = useStore((s) => s.unread);
+  const notice = useStore((s) => s.notice);
   const readChat = useStore((s) => s.readChat);
   const [text, setText] = useState('');
   const lines = useRef<HTMLDivElement>(null);
   // Scroll the pane itself, never the page around it.
   useEffect(() => {
     if (lines.current) lines.current.scrollTop = lines.current.scrollHeight;
-  }, [chat]);
+  }, [chat, visible]);
   useEffect(() => {
-    if (unread) readChat();
-  }, [unread, readChat]);
+    if (visible && (unread || notice)) readChat();
+  }, [visible, unread, notice, readChat]);
   return (
     <div className="chat">
+      <NotifySwitch />
       <div className="lines" ref={lines} aria-live="polite">
         {chat.map((c, i) => (
           <ChatLine key={i} line={c} />
@@ -122,10 +150,9 @@ function Standings() {
   );
 }
 
-export function SidePanel() {
-  const [tab, setTab] = useState<Tab>('log');
-  /** Narrow screens only: the panel starts folded away to leave room for the table. */
-  const [open, setOpen] = useState(false);
+export function SidePanel({ panel, onChange }: { panel: Panel; onChange: (panel: Panel) => void }) {
+  const { tab, open } = panel;
+  const unread = useStore((s) => s.unread);
   const side = useRef<HTMLElement>(null);
   const sheet = useMediaQuery(SHEET);
   // Tapping the game area behind the open sheet closes it, and does nothing else: no card is
@@ -136,11 +163,11 @@ export function SidePanel() {
     if (!sheet || !open || !table) return;
     const close = (e: Event) => {
       e.stopPropagation();
-      setOpen(false);
+      onChange({ tab, open: false });
     };
     table.addEventListener('click', close, true);
     return () => table.removeEventListener('click', close, true);
-  }, [sheet, open]);
+  }, [sheet, open, tab, onChange]);
   return (
     <aside ref={side} className={`side ${open ? 'open' : ''}`}>
       <Standings />
@@ -151,15 +178,17 @@ export function SidePanel() {
               key={t}
               role="tab"
               aria-selected={tab === t}
+              aria-label={t === 'chat' && unread ? `Chat, ${unread} unread` : undefined}
               className={tab === t ? 'on' : ''}
               onClick={() => {
                 // On a phone, tapping the tab that is already open folds the panel away.
-                if (open && tab === t) return setOpen(false);
-                setTab(t);
-                setOpen(true);
+                onChange({ tab: t, open: !(open && tab === t) });
               }}
             >
               {t === 'log' ? 'Log' : t === 'chat' ? 'Chat' : 'Rules'}
+              {t === 'chat' && unread > 0 && (
+                <span className="unread">{unread > 99 ? '99+' : unread}</span>
+              )}
             </button>
           ))}
         </div>
@@ -167,14 +196,14 @@ export function SidePanel() {
           className="side-toggle"
           aria-expanded={open}
           aria-label="Side panel"
-          onClick={() => setOpen(!open)}
+          onClick={() => onChange({ tab, open: !open })}
         >
           {open ? '▾' : '▴'}
         </button>
       </div>
       <div className="side-body" role="tabpanel">
         {tab === 'log' && <Log open={open} />}
-        {tab === 'chat' && <Chat />}
+        {tab === 'chat' && <Chat visible={open || !sheet} />}
         {tab === 'rules' && <Rules />}
       </div>
     </aside>
